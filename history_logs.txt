@@ -72,3 +72,53 @@
 2026-11-26 10:40	Approved stock request: 100 Rubber straps requested by Camille - Approved by Owner Shop Owner
 2026-11-26 10:40	Approved stock request: 100 Tie-down rings requested by Camille - Approved by Owner Shop Owner
 2026-11-26 10:40	Approved stock request: 50 Safety chains requested by Camille - Approved by Owner Shop Owner
+2026-12-06 11:24	Produced: 1 Cargo Basket (by Camille)
+2026-12-06 11:24	Deducted: 4 Square steel tubing (by Camille)
+2026-12-06 11:24	Deducted: 2 Steel flat bars (by Camille)
+2026-12-06 11:24	Deducted: 1 Expanded metal mesh (by Camille)
+2026-12-06 11:24	Deducted: 4 Bolts (by Camille)
+2026-12-06 11:24	Deducted: 4 Nuts (by Camille)
+2026-12-06 11:24	Deducted: 4 Washers (by Camille)
+2026-12-06 11:24	Deducted: 1 Welding rods (by Camille)
+2026-12-06 11:24	Deducted: 1 Metal primer (by Camille)
+2026-12-06 11:24	Deducted: 1 Paint (by Camille)
+2026-12-06 11:36	Completed customer order: CO-001 - 1 Cargo Basket released to Walk-in Customer - Confirmed by Admin
+2026-12-06 12:54	Approved stock request: 80 Steel bars requested by Camille - Approved by Owner Shop Owner
+2026-12-06 12:54	Approved stock request: 90 Steel hitch ball requested by Camille - Approved by Owner Shop Owner
+2026-12-06 12:54	Approved stock request: 70 Electrical wires requested by Camille - Approved by Owner Shop Owner
+2026-12-06 12:54	Approved stock request: 50 Trailer signal lights requested by Camille - Approved by Owner Shop Owner
+2026-12-06 12:54	Approved stock request: 20 Steel plates requested by Camille - Approved by Owner Shop Owner
+2026-12-06 12:54	Approved stock request: 20 Wheels and tires requested by Camille - Approved by Owner Shop Owner
+2026-12-06 13:15	Added material: gwg (Qty: 0, Min Alert: 5)
+2026-12-06 13:15	Deleted material: gwg
+2026-12-06 13:18	Adjusted inventory: Bike Rack to Qty: 0
+2026-12-06 13:35	Restored from Trash: gwg by Owner Shop Owner
+2026-12-06 13:35	Deleted material: gwg
+2026-12-06 14:10	Adjusted inventory: Mild steel plates to Qty: 220
+2026-12-06 14:10	Edited material: Mild steel plates -> Mild steel plates (Qty: 220, Min Alert: 5)
+2026-12-06 14:31	Edited material: Mild steel plates -> Mild steel plates (Qty: 220, Min Alert: 5)
+2026-12-06 14:38	Requested restock: 30 Steel plates - Requested by Shop Owner
+2026-12-06 16:03	Rejected stock request: 30 Steel plates requested by Shop Owner - Rejected by Owner Shop Owner
+2026-12-06 16:03	Adjusted inventory: Steel plates to Qty: 50
+2026-12-06 16:10	Produced: 1 Bike Rack (by Sofia)
+2026-12-06 16:10	Deducted: 3 Square steel tubing (by Sofia)
+2026-12-06 16:10	Deducted: 1 Round steel tubing (by Sofia)
+2026-12-06 16:10	Deducted: 1 Steel flat bars (by Sofia)
+2026-12-06 16:10	Deducted: 1 Steel rods (by Sofia)
+2026-12-06 16:10	Deducted: 2 Rubber straps (by Sofia)
+2026-12-06 16:10	Deducted: 4 Bolts (by Sofia)
+2026-12-06 16:10	Deducted: 4 Nuts (by Sofia)
+2026-12-06 16:10	Deducted: 4 Washers (by Sofia)
+2026-12-06 16:10	Deducted: 1 Welding rods (by Sofia)
+2026-12-06 16:10	Deducted: 1 Metal primer (by Sofia)
+2026-12-06 16:10	Deducted: 1 Paint (by Sofia)
+2026-12-06 16:11	Completed customer order: CO-002 - 1 Bike Rack for Walk-in Customer - Released by Sofia
+2026-12-07 19:50	Placed customer order: CO-003 - 1 item(s) for Angelica - Walk-In kiosk
+2026-12-07 19:51	Cancelled customer order: CO-003 - Cancelled by Camille
+2026-12-07 21:25	Placed customer order: CO-004 - 2 item(s) for ANGELIC - Walk-In kiosk
+2026-12-07 21:26	Cancelled customer order: CO-005 - 1 Motor Rack Carrier for ANGELIC - Cancelled by Owner Shop Owner
+2026-12-07 21:26	Cancelled customer order: CO-004 - 1 Hitch Ball Assembly for ANGELIC - Cancelled by Owner Shop Owner
+2026-12-07 21:45	Placed customer order: CO-006 - 2 item(s) for angelica - Walk-In kiosk
+2026-12-07 22:24	Cancelled customer order: CO-006 - 1 Hitch Ball Assembly for angelica - Cancelled by Owner Shop Owner
+2026-12-07 22:24	Cancelled customer order: CO-007 - 1 Cargo Basket for angelica - Cancelled by Owner Shop Owner
+2026-12-08 00:00	Placed customer order: CO-008 - 2 item(s) for CRYSTAL - Walk-In kiosk
