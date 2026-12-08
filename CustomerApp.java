@@ -77,7 +77,8 @@ public class CustomerApp {
     private static final DateTimeFormatter TIMESTAMP =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final DateTimeFormatter DATE_FORMAT =
-            DateTimeFormatter.ISO_LOCAL_DATE;
+            DateTimeFormatter.ofPattern("MM-dd-uuuu", Locale.US)
+                    .withResolverStyle(java.time.format.ResolverStyle.STRICT);
     private static final Pattern ORDER_CODE = Pattern.compile("^CO-(\\d+)$");
 
     private final TowHitchCore.ThemeController theme = new TowHitchCore.ThemeController();
@@ -106,6 +107,7 @@ public class CustomerApp {
     private JLabel detailsNotice;
     private JLabel fullNameError;
     private JLabel contactError;
+    private JLabel vehicleError;
     private JLabel pickupError;
     private JLabel catalogTotal;
     private JLabel catalogItemCount;
@@ -529,7 +531,7 @@ public class CustomerApp {
                 BorderFactory.createEmptyBorder(24, 28, 24, 28)));
         form.setBackground(CARD);
         form.setOpaque(false);
-        form.setPreferredSize(new Dimension(540, 365));
+        form.setPreferredSize(new Dimension(540, 380));
         detailsFormPanel = form;
         JPanel formContent = new JPanel();
         formContent.setOpaque(false);
@@ -537,15 +539,16 @@ public class CustomerApp {
         nameField = field("Full Name");
         contactField = field("Contact Number");
         contactField.setText("+63 9");
-        vehicleField = field("Vehicle Model / Consultation Notes (Optional)");
-        pickupField = field("YYYY-MM-DD");
+        vehicleField = field("Vehicle Model / Consultation Notes");
+        pickupField = field("MM-DD-YYYY");
         fullNameError = validationLabel();
         contactError = validationLabel();
+        vehicleError = validationLabel();
         pickupError = validationLabel();
         addFormField(formContent, "Full Name", nameField, fullNameError);
         addFormField(formContent, "Contact Number", contactField, contactError);
-        addFormField(formContent, "Vehicle Model / Consultation Notes (Optional)",
-                vehicleField, null);
+        addFormField(formContent, "Vehicle Model / Consultation Notes",
+                vehicleField, vehicleError);
         JPanel dateInput = roundedPanel(CANVAS, 10);
         dateInput.setLayout(new BorderLayout(0, 0));
         dateInput.setBorder(BorderFactory.createCompoundBorder(
@@ -655,7 +658,7 @@ public class CustomerApp {
             calendarPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE,
                     calendarCurrentHeight));
             detailsFormPanel.setPreferredSize(new Dimension(540,
-                    365 + calendarCurrentHeight));
+                    380 + calendarCurrentHeight));
             calendarPanel.revalidate();
             detailsFormPanel.revalidate();
             detailsFormPanel.repaint();
@@ -787,7 +790,12 @@ public class CustomerApp {
             years[i] = firstYear + i;
         }
         calendarYearSelector = new WarmComboBox<>(years);
-        calendarYearSelector.setPreferredSize(new Dimension(78, 28));
+        calendarYearSelector.setPreferredSize(new Dimension(100, 28));
+        calendarYearSelector.setMinimumSize(new Dimension(100, 28));
+        calendarYearSelector.setMaximumSize(new Dimension(100, 28));
+        calendarYearSelector.setBorder(BorderFactory.createCompoundBorder(
+                calendarYearSelector.getBorder(),
+                BorderFactory.createEmptyBorder(0, 7, 0, 7)));
         calendarYearSelector.setFont(new Font("SansSerif", Font.PLAIN, 11));
         calendarMonthSelector.addActionListener(event -> {
             Object selectedYear = calendarYearSelector.getSelectedItem();
@@ -880,7 +888,7 @@ public class CustomerApp {
             if (text.isEmpty()) {
                 setValidation(pickupError, "");
             } else if (text.length() >= 10) {
-                setValidation(pickupError, "Enter pickup date as YYYY-MM-DD.");
+                setValidation(pickupError, "Enter pickup date as MM-DD-YYYY.");
             }
         }
         if (calendarGrid != null) {
@@ -1260,11 +1268,13 @@ public class CustomerApp {
     private void placeWalkInOrder() {
         setValidation(fullNameError, "");
         setValidation(contactError, "");
+        setValidation(vehicleError, "");
         setValidation(pickupError, "");
         setValidation(detailsNotice, "");
         boolean valid = true;
         String customerName = nameField.getText().trim();
         String contactNumber = contactField.getText().trim();
+        String vehicleNotes = vehicleField.getText().trim();
         String pickupText = pickupField.getText().trim();
         LocalDate pickupDate = null;
         if (customerName.isEmpty()) {
@@ -1278,6 +1288,10 @@ public class CustomerApp {
             setValidation(contactError, "Enter a valid 11-digit mobile number.");
             valid = false;
         }
+        if (vehicleNotes.isEmpty()) {
+            setValidation(vehicleError, "Vehicle Model / Consultation Notes is required.");
+            valid = false;
+        }
         if (pickupText.isEmpty()) {
             setValidation(pickupError, "Preferred Pickup Date is required.");
             valid = false;
@@ -1289,7 +1303,7 @@ public class CustomerApp {
                     valid = false;
                 }
             } catch (DateTimeParseException e) {
-                setValidation(pickupError, "Enter pickup date as YYYY-MM-DD.");
+                setValidation(pickupError, "Enter pickup date as MM-DD-YYYY.");
                 valid = false;
             }
         }
@@ -1433,7 +1447,7 @@ public class CustomerApp {
             }
             String primaryOrderCode = nextOrderCode(orders);
             orders.add(new TowHitchCore.CustomerOrder(primaryOrderCode, timestamp, customerName,
-                    orderItems, contactNumber, DATE_FORMAT.format(pickupDate),
+                    orderItems, contactNumber, pickupDate.toString(),
                     "Walk-In", "PENDING", vehicleNotes));
             TowHitchCore.saveCustomerOrders(orders);
             String historyWarning = "";
@@ -1622,12 +1636,13 @@ public class CustomerApp {
             calendarPanel.setVisible(false);
         }
         if (detailsFormPanel != null) {
-            detailsFormPanel.setPreferredSize(new Dimension(540, 365));
+            detailsFormPanel.setPreferredSize(new Dimension(540, 380));
         }
         cart.clear();
         if (nameField != null) nameField.setText("");
         if (contactField != null) contactField.setText("+63 9");
         if (vehicleField != null) vehicleField.setText("");
+        if (vehicleError != null) setValidation(vehicleError, "");
         if (pickupField != null) pickupField.setText("");
         if (searchField != null) searchField.setText("");
         selectedPickupDate = null;
@@ -1727,10 +1742,18 @@ public class CustomerApp {
         scroll.getViewport().setOpaque(false);
         scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
-        scroll.getVerticalScrollBar().setUI(new TowHitchCore.MinimalScrollBarUI(theme));
-        scroll.getVerticalScrollBar().setPreferredSize(new Dimension(6, 6));
-        scroll.getVerticalScrollBar().setUnitIncrement(24);
-        scroll.getVerticalScrollBar().setBlockIncrement(120);
+        JScrollBar verticalBar = scroll.getVerticalScrollBar();
+        if (verticalBar != null) {
+            verticalBar.setUI(new TowHitchCore.MinimalScrollBarUI(theme));
+            verticalBar.setPreferredSize(new Dimension(6, 0));
+            verticalBar.setUnitIncrement(24);
+            verticalBar.setBlockIncrement(120);
+        }
+        JScrollBar horizontalBar = scroll.getHorizontalScrollBar();
+        if (horizontalBar != null) {
+            horizontalBar.setUI(new TowHitchCore.MinimalScrollBarUI(theme));
+            horizontalBar.setPreferredSize(new Dimension(0, 6));
+        }
         return scroll;
     }
 
@@ -1963,6 +1986,27 @@ public class CustomerApp {
                         private static final long serialVersionUID = 1L;
 
                         @Override
+                        protected JScrollPane createScroller() {
+                            JScrollPane popupScroller = super.createScroller();
+                            TowHitchCore.ThemeController popupTheme =
+                                    new TowHitchCore.ThemeController();
+                            popupTheme.setDark(dark);
+                            JScrollBar verticalBar = popupScroller.getVerticalScrollBar();
+                            if (verticalBar != null) {
+                                verticalBar.setUI(
+                                        new TowHitchCore.MinimalScrollBarUI(popupTheme));
+                                verticalBar.setPreferredSize(new Dimension(6, 0));
+                            }
+                            JScrollBar horizontalBar = popupScroller.getHorizontalScrollBar();
+                            if (horizontalBar != null) {
+                                horizontalBar.setUI(
+                                        new TowHitchCore.MinimalScrollBarUI(popupTheme));
+                                horizontalBar.setPreferredSize(new Dimension(0, 6));
+                            }
+                            return popupScroller;
+                        }
+
+                        @Override
                         protected void configurePopup() {
                             super.configurePopup();
                             setOpaque(false);
@@ -1973,8 +2017,14 @@ public class CustomerApp {
                             scroller.getViewport().setOpaque(false);
                             scroller.getViewport().setBackground(card);
                             JScrollBar scrollBar = scroller.getVerticalScrollBar();
-                            scrollBar.setUI(new WarmPopupScrollBarUI());
-                            scrollBar.setPreferredSize(new Dimension(6, 0));
+                            if (scrollBar != null) {
+                                TowHitchCore.ThemeController popupTheme =
+                                        new TowHitchCore.ThemeController();
+                                popupTheme.setDark(dark);
+                                scrollBar.setUI(
+                                        new TowHitchCore.MinimalScrollBarUI(popupTheme));
+                                scrollBar.setPreferredSize(new Dimension(6, 0));
+                            }
                         }
 
                         @Override
@@ -2095,59 +2145,4 @@ public class CustomerApp {
         }
     }
 
-    private static final class WarmPopupScrollBarUI extends BasicScrollBarUI {
-        @Override
-        public Dimension getPreferredSize(javax.swing.JComponent component) {
-            return new Dimension(6, 6);
-        }
-
-        @Override
-        protected void installDefaults() {
-            super.installDefaults();
-            scrollbar.setOpaque(false);
-            scrollbar.setBackground(new Color(0, 0, 0, 0));
-        }
-
-        @Override
-        protected JButton createDecreaseButton(int orientation) {
-            return hiddenButton();
-        }
-
-        @Override
-        protected JButton createIncreaseButton(int orientation) {
-            return hiddenButton();
-        }
-
-        private JButton hiddenButton() {
-            JButton button = new JButton();
-            Dimension zero = new Dimension(0, 0);
-            button.setPreferredSize(zero);
-            button.setMinimumSize(zero);
-            button.setMaximumSize(zero);
-            button.setOpaque(false);
-            button.setContentAreaFilled(false);
-            button.setBorderPainted(false);
-            return button;
-        }
-
-        @Override
-        protected void paintTrack(Graphics graphics, javax.swing.JComponent component,
-                                  java.awt.Rectangle bounds) {
-        }
-
-        @Override
-        protected void paintThumb(Graphics graphics, javax.swing.JComponent component,
-                                  java.awt.Rectangle bounds) {
-            if (bounds.isEmpty() || !scrollbar.isEnabled()) {
-                return;
-            }
-            Graphics2D g = (Graphics2D) graphics.create();
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                    RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(new Color(0xC8C2B6));
-            g.fillRoundRect(bounds.x + (bounds.width - 5) / 2,
-                    bounds.y, 5, bounds.height, 8, 8);
-            g.dispose();
-        }
-    }
 }

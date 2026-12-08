@@ -100,6 +100,7 @@ import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.plaf.basic.BasicComboBoxUI;
+import javax.swing.plaf.basic.BasicComboPopup;
 import javax.swing.plaf.basic.BasicScrollBarUI;
 
 public final class TowHitchCore {
@@ -1827,6 +1828,75 @@ public final class TowHitchCore {
                 public void paintCurrentValueBackground(Graphics graphics,
                         Rectangle bounds, boolean hasFocus) {
                 }
+
+                @Override
+                protected BasicComboPopup createPopup() {
+                    final boolean dark = UIManager.getBoolean("TowHitch.darkMode");
+                    final Color card = dark ? new Color(0x211F1C) : Color.WHITE;
+                    final Color border = dark ? new Color(0x38342F) : new Color(0xDDD7CC);
+                    return new BasicComboPopup(comboBox) {
+                        private static final long serialVersionUID = 1L;
+
+                        @Override
+                        protected void configurePopup() {
+                            super.configurePopup();
+                            setOpaque(false);
+                            setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+                            scroller.setOpaque(false);
+                            scroller.setBorder(BorderFactory.createEmptyBorder());
+                            scroller.getViewport().setOpaque(false);
+                            scroller.getViewport().setBackground(card);
+                            ThemeController popupTheme = new ThemeController();
+                            popupTheme.setDark(dark);
+                            JScrollBar scrollBar = scroller.getVerticalScrollBar();
+                            scrollBar.setUI(new MinimalScrollBarUI(popupTheme));
+                            scrollBar.setPreferredSize(new Dimension(6, 0));
+                        }
+
+                        @Override
+                        protected void configureList() {
+                            super.configureList();
+                            list.setOpaque(false);
+                            list.setBackground(card);
+                            list.setFixedCellHeight(34);
+                            list.setBorder(BorderFactory.createEmptyBorder());
+                            list.setCellRenderer(new DefaultListCellRenderer() {
+                                private static final long serialVersionUID = 1L;
+
+                                @Override
+                                public Component getListCellRendererComponent(JList<?> popupList,
+                                        Object value, int index, boolean selected,
+                                        boolean focused) {
+                                    JLabel label = (JLabel) super.getListCellRendererComponent(
+                                            popupList, value, index, selected, focused);
+                                    label.setOpaque(false);
+                                    label.setForeground(dark
+                                            ? new Color(0xF4F0E8) : PRIMARY);
+                                    label.setBorder(BorderFactory.createEmptyBorder(
+                                            8, 14, 8, 14));
+                                    return label;
+                                }
+                            });
+                        }
+
+                        @Override
+                        protected void paintComponent(Graphics graphics) {
+                            Graphics2D g = (Graphics2D) graphics.create();
+                            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                                    RenderingHints.VALUE_ANTIALIAS_ON);
+                            g.setColor(card);
+                            g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+                            g.setColor(border);
+                            g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+                            g.dispose();
+                        }
+
+                        @Override
+                        public void show(Component invoker, int x, int y) {
+                            super.show(invoker, x, y + 4);
+                        }
+                    };
+                }
             });
             selector.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 6));
             selector.setRenderer(new DefaultListCellRenderer() {
@@ -2532,18 +2602,23 @@ public final class TowHitchCore {
             addWizardSummaryRow(details, "Contact Number", order.contactNumber, PRIMARY);
             addWizardSummaryRow(details, "Preferred Pickup Date", order.pickupDate, PRIMARY);
             addWizardSummaryRow(details, "Payment Method", "Cash (Pay on Pickup)", PRIMARY);
-            details.setAlignmentX(Component.LEFT_ALIGNMENT);
-            details.setMaximumSize(new Dimension(Integer.MAX_VALUE,
-                    details.getPreferredSize().height));
-            slip.add(details);
-            slip.add(Box.createVerticalStrut(10));
+            details.setAlignmentX(Component.CENTER_ALIGNMENT);
+            Dimension detailsSize = details.getPreferredSize();
+            details.setPreferredSize(new Dimension(480, detailsSize.height));
+            details.setMaximumSize(new Dimension(480, detailsSize.height));
+            JPanel receiptDetailsBlock = new JPanel();
+            receiptDetailsBlock.setOpaque(false);
+            receiptDetailsBlock.setLayout(new BoxLayout(
+                    receiptDetailsBlock, BoxLayout.Y_AXIS));
+            receiptDetailsBlock.add(details);
+            receiptDetailsBlock.add(Box.createVerticalStrut(10));
             JLabel itemHeading = new JLabel("Order Items");
             itemHeading.setFont(new Font("SansSerif", Font.BOLD, 13));
             itemHeading.setForeground(PRIMARY);
             itemHeading.setAlignmentX(Component.LEFT_ALIGNMENT);
-            itemHeading.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+            itemHeading.setMaximumSize(new Dimension(480,
                     itemHeading.getPreferredSize().height));
-            slip.add(itemHeading);
+            receiptDetailsBlock.add(itemHeading);
 
             JPanel items = new JPanel();
             items.setOpaque(false);
@@ -2562,10 +2637,11 @@ public final class TowHitchCore {
                 row.add(amount, BorderLayout.EAST);
                 items.add(row);
             }
-            items.setAlignmentX(Component.LEFT_ALIGNMENT);
-            items.setMaximumSize(new Dimension(Integer.MAX_VALUE,
-                    items.getPreferredSize().height));
-            slip.add(items);
+            items.setAlignmentX(Component.CENTER_ALIGNMENT);
+            Dimension itemsSize = items.getPreferredSize();
+            items.setPreferredSize(new Dimension(480, itemsSize.height));
+            items.setMaximumSize(new Dimension(480, itemsSize.height));
+            receiptDetailsBlock.add(items);
             JPanel total = new JPanel(new BorderLayout());
             total.setOpaque(false);
             total.setBorder(BorderFactory.createCompoundBorder(
@@ -2579,10 +2655,26 @@ public final class TowHitchCore {
             totalAmount.setForeground(EMERALD);
             total.add(totalLabel, BorderLayout.WEST);
             total.add(totalAmount, BorderLayout.EAST);
-            total.setAlignmentX(Component.LEFT_ALIGNMENT);
-            total.setMaximumSize(new Dimension(Integer.MAX_VALUE,
-                    total.getPreferredSize().height));
-            slip.add(total);
+            total.setAlignmentX(Component.CENTER_ALIGNMENT);
+            Dimension totalSize = total.getPreferredSize();
+            total.setPreferredSize(new Dimension(480, totalSize.height));
+            total.setMaximumSize(new Dimension(480, totalSize.height));
+            receiptDetailsBlock.add(total);
+            receiptDetailsBlock.setAlignmentX(Component.CENTER_ALIGNMENT);
+            Dimension detailsBlockSize = receiptDetailsBlock.getPreferredSize();
+            receiptDetailsBlock.setPreferredSize(
+                    new Dimension(480, detailsBlockSize.height));
+            receiptDetailsBlock.setMaximumSize(new Dimension(480, Integer.MAX_VALUE));
+            JPanel centeredReceiptBlock = new JPanel(new GridBagLayout());
+            centeredReceiptBlock.setOpaque(false);
+            centeredReceiptBlock.add(receiptDetailsBlock);
+            centeredReceiptBlock.setAlignmentX(Component.CENTER_ALIGNMENT);
+            centeredReceiptBlock.setMaximumSize(
+                    new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+            slip.add(centeredReceiptBlock);
+            Dimension slipSize = slip.getPreferredSize();
+            slip.setPreferredSize(new Dimension(Math.max(620, slipSize.width),
+                    slipSize.height));
             JScrollPane scroll = new JScrollPane(slip);
             styleScrollPane(scroll);
             page.add(scroll, BorderLayout.CENTER);
@@ -4248,7 +4340,7 @@ public final class TowHitchCore {
         boolean inventoryChanged = false;
         for (String material : DEFAULT_RAW_MATERIALS) {
             if (!hasInventoryItem(inventory, material, false)) {
-                inventory.add(new InventoryItem("U", material, 0, DEFAULT_MIN_ALERT));
+                inventory.add(0, new InventoryItem("U", material, 0, DEFAULT_MIN_ALERT));
                 inventoryChanged = true;
             }
         }
@@ -4265,7 +4357,7 @@ public final class TowHitchCore {
                 }
             }
             if (existingIndex < 0) {
-                inventory.add(new InventoryItem("F", product, 0, 3, defaultPrice));
+                inventory.add(0, new InventoryItem("F", product, 0, 3, defaultPrice));
                 inventoryChanged = true;
             } else {
                 InventoryItem existing = inventory.get(existingIndex);
@@ -5534,7 +5626,8 @@ public final class TowHitchCore {
 
         @Override
         public Dimension getPreferredSize(JComponent component) {
-            return new Dimension(6, 6);
+            return scrollbar != null && scrollbar.getOrientation() == JScrollBar.HORIZONTAL
+                    ? new Dimension(0, 6) : new Dimension(6, 0);
         }
 
         @Override
@@ -5578,15 +5671,17 @@ public final class TowHitchCore {
             }
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            boolean active = isThumbRollover() || isDragging;
             Color thumb = theme.isDark()
-                    ? new Color(0x4B505C) : new Color(0xB8B3A8);
+                    ? (active ? new Color(0x635C53) : new Color(0x4A453E))
+                    : (active ? new Color(0xA8A093) : new Color(0xC8C1B4));
             g.setColor(thumb);
             if (scrollBar.getOrientation() == JScrollBar.HORIZONTAL) {
-                int height = 5;
+                int height = 6;
                 int y = bounds.y + (bounds.height - height) / 2;
                 g.fillRoundRect(bounds.x, y, bounds.width, height, 6, 6);
             } else {
-                int width = 5;
+                int width = 6;
                 int x = bounds.x + (bounds.width - width) / 2;
                 g.fillRoundRect(x, bounds.y, width, bounds.height, 6, 6);
             }
@@ -6183,6 +6278,463 @@ public final class TowHitchCore {
             }
         }
 
+        public static void showPasswordResetDialog(Component owner, ThemeController theme,
+                                                   String portal) {
+            String normalizedPortal = normalizeLoginPortal(portal);
+            JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(owner),
+                    "Reset Password", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+            dialog.setUndecorated(true);
+            dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+            dialog.setBackground(new Color(0, 0, 0, 0));
+            dialog.setSize(480, 430);
+            dialog.setLocationRelativeTo(owner);
+
+            RoundedPanel surface = new RoundedPanel(18);
+            surface.setBackground(theme.panel());
+            surface.setBorder(BorderFactory.createCompoundBorder(
+                    new RoundedBorder(theme.isDark()
+                            ? new Color(0x454954) : new Color(0xDDD7CC), 18),
+                    BorderFactory.createEmptyBorder(18, 22, 20, 22)));
+            surface.setLayout(new BorderLayout(0, 12));
+            JPanel heading = new JPanel(new BorderLayout());
+            heading.setOpaque(false);
+            JLabel title = new JLabel("Reset your password");
+            title.setFont(new Font("SansSerif", Font.BOLD, 19));
+            title.setForeground(theme.text());
+            heading.add(title, BorderLayout.CENTER);
+            JButton close = new JButton("X");
+            close.setFont(new Font("SansSerif", Font.BOLD, 14));
+            close.setForeground(theme.secondaryText());
+            close.setOpaque(false);
+            close.setContentAreaFilled(false);
+            close.setBorderPainted(false);
+            close.setFocusPainted(false);
+            close.setMargin(new Insets(0, 0, 0, 0));
+            close.setPreferredSize(new Dimension(32, 32));
+            close.addActionListener(event -> dialog.dispose());
+            heading.add(close, BorderLayout.EAST);
+            surface.add(heading, BorderLayout.NORTH);
+
+            java.awt.CardLayout stepLayout = new java.awt.CardLayout();
+            JPanel steps = new JPanel(stepLayout);
+            steps.setOpaque(false);
+
+            JPanel accountStep = new JPanel();
+            accountStep.setOpaque(false);
+            accountStep.setLayout(new BoxLayout(accountStep, BoxLayout.Y_AXIS));
+            JLabel accountIntro = new JLabel("Step 1 — Verify Account & Email");
+            accountIntro.setFont(new Font("SansSerif", Font.BOLD, 14));
+            accountIntro.setForeground(theme.text());
+            accountIntro.setAlignmentX(Component.LEFT_ALIGNMENT);
+            accountStep.add(accountIntro);
+            accountStep.add(Box.createVerticalStrut(6));
+            JLabel accountHelp = new JLabel("Enter your account username and the email address to receive a code.");
+            accountHelp.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            accountHelp.setForeground(theme.secondaryText());
+            accountHelp.setAlignmentX(Component.LEFT_ALIGNMENT);
+            accountStep.add(accountHelp);
+            accountStep.add(Box.createVerticalStrut(14));
+            JTextField usernameField = new RoundedTextField("Username", 24, theme);
+            JTextField emailField = new RoundedTextField("Email Address", 30, theme);
+            addPasswordResetField(accountStep, "Username", usernameField, theme);
+            addPasswordResetField(accountStep, "Email Address", emailField, theme);
+            JLabel accountError = passwordResetMessage(theme);
+            accountStep.add(accountError);
+            accountStep.add(Box.createVerticalGlue());
+            RoundedButton sendOtpButton = passwordResetButton("Send OTP", theme);
+            sendOtpButton.setAlignmentX(Component.LEFT_ALIGNMENT);
+            accountStep.add(sendOtpButton);
+            steps.add(accountStep, "ACCOUNT");
+
+            JPanel otpStep = new JPanel();
+            otpStep.setOpaque(false);
+            otpStep.setLayout(new BoxLayout(otpStep, BoxLayout.Y_AXIS));
+            JLabel otpTitle = new JLabel("Step 2 — Enter 6-Digit OTP");
+            otpTitle.setFont(new Font("SansSerif", Font.BOLD, 14));
+            otpTitle.setForeground(theme.text());
+            otpTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+            otpStep.add(otpTitle);
+            otpStep.add(Box.createVerticalStrut(6));
+            JLabel otpHelp = new JLabel("Enter the code sent to your email. Codes expire after 10 minutes.");
+            otpHelp.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            otpHelp.setForeground(theme.secondaryText());
+            otpHelp.setAlignmentX(Component.LEFT_ALIGNMENT);
+            otpStep.add(otpHelp);
+            otpStep.add(Box.createVerticalStrut(12));
+            RoundedPanel otpBanner = new RoundedPanel(10);
+            otpBanner.setBackground(theme.isDark()
+                    ? new Color(0x30332B) : new Color(0xFFF3D6));
+            otpBanner.setBorder(BorderFactory.createCompoundBorder(
+                    new RoundedBorder(theme.isDark()
+                            ? new Color(0x65764E) : new Color(0xD6A94D), 10),
+                    BorderFactory.createEmptyBorder(9, 11, 9, 11)));
+            otpBanner.setLayout(new BorderLayout());
+            JLabel otpNotice = new JLabel("Preparing your verification code...");
+            otpNotice.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            otpNotice.setForeground(theme.text());
+            otpBanner.add(otpNotice, BorderLayout.CENTER);
+            otpBanner.setAlignmentX(Component.LEFT_ALIGNMENT);
+            otpStep.add(otpBanner);
+            otpStep.add(Box.createVerticalStrut(12));
+            JTextField otpField = new RoundedTextField("6-digit OTP", 8, theme);
+            addPasswordResetField(otpStep, "Verification Code", otpField, theme);
+            JLabel otpError = passwordResetMessage(theme);
+            otpStep.add(otpError);
+            JPanel otpActions = new JPanel(new BorderLayout());
+            otpActions.setOpaque(false);
+            JButton resendOtpButton = passwordResetLink("Resend OTP", theme);
+            otpActions.add(resendOtpButton, BorderLayout.WEST);
+            RoundedButton verifyOtpButton = passwordResetButton("Verify OTP", theme);
+            verifyOtpButton.setPreferredSize(new Dimension(140, 42));
+            verifyOtpButton.setMinimumSize(new Dimension(140, 42));
+            verifyOtpButton.setMaximumSize(new Dimension(140, 42));
+            otpActions.add(verifyOtpButton, BorderLayout.EAST);
+            otpActions.setAlignmentX(Component.LEFT_ALIGNMENT);
+            otpStep.add(Box.createVerticalGlue());
+            otpStep.add(otpActions);
+            steps.add(otpStep, "OTP");
+
+            JPanel passwordStep = new JPanel();
+            passwordStep.setOpaque(false);
+            passwordStep.setLayout(new BoxLayout(passwordStep, BoxLayout.Y_AXIS));
+            JLabel passwordTitle = new JLabel("Step 3 — Set New Password");
+            passwordTitle.setFont(new Font("SansSerif", Font.BOLD, 14));
+            passwordTitle.setForeground(theme.text());
+            passwordTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+            passwordStep.add(passwordTitle);
+            passwordStep.add(Box.createVerticalStrut(14));
+            JPasswordField newPasswordField =
+                    new RoundedPasswordField("New password (at least 8 characters)", 24, theme);
+            JPasswordField confirmPasswordField =
+                    new RoundedPasswordField("Confirm new password", 24, theme);
+            newPasswordField.setPreferredSize(new Dimension(420, 38));
+            confirmPasswordField.setPreferredSize(new Dimension(420, 38));
+            addPasswordResetField(passwordStep, "New Password",
+                    passwordFieldWithEye(newPasswordField), theme);
+            addPasswordResetField(passwordStep, "Confirm Password",
+                    passwordFieldWithEye(confirmPasswordField), theme);
+            JLabel passwordError = passwordResetMessage(theme);
+            passwordStep.add(passwordError);
+            passwordStep.add(Box.createVerticalGlue());
+            RoundedButton updatePasswordButton = passwordResetButton("Update Password", theme);
+            updatePasswordButton.setAlignmentX(Component.LEFT_ALIGNMENT);
+            passwordStep.add(updatePasswordButton);
+            steps.add(passwordStep, "PASSWORD");
+
+            JPanel successStep = new JPanel(new BorderLayout());
+            successStep.setOpaque(false);
+            JLabel successMessage = new JLabel(
+                    "<html><div style='text-align:center'>Your password has been updated.<br>"
+                    + "You can now sign in with your new password.</div></html>",
+                    SwingConstants.CENTER);
+            successMessage.setFont(new Font("SansSerif", Font.PLAIN, 14));
+            successMessage.setForeground(theme.text());
+            successStep.add(successMessage, BorderLayout.CENTER);
+            RoundedButton doneButton = passwordResetButton("Done", theme);
+            successStep.add(doneButton, BorderLayout.SOUTH);
+            doneButton.addActionListener(event -> dialog.dispose());
+            steps.add(successStep, "SUCCESS");
+
+            surface.add(steps, BorderLayout.CENTER);
+            dialog.setContentPane(surface);
+
+            String[] verifiedUsername = {""};
+            String[] verifiedEmail = {""};
+            String[] generatedOtp = {""};
+            long[] otpExpiresAt = {0L};
+            int[] failedAttempts = {0};
+            Runnable[] deliverOtp = new Runnable[1];
+            deliverOtp[0] = () -> {
+                generatedOtp[0] = String.format(Locale.ROOT, "%06d",
+                        new java.security.SecureRandom().nextInt(1_000_000));
+                otpExpiresAt[0] = System.currentTimeMillis() + 10L * 60L * 1000L;
+                failedAttempts[0] = 0;
+                otpField.setText("");
+                otpError.setText(" ");
+                otpNotice.setText("Sending a verification code...");
+                sendOtpButton.setEnabled(false);
+                resendOtpButton.setEnabled(false);
+                String recipient = verifiedEmail[0];
+                String code = generatedOtp[0];
+                Thread mailThread = new Thread(() -> {
+                    boolean delivered = false;
+                    try {
+                        delivered = sendPasswordResetOtpEmail(recipient, code);
+                    } catch (IOException e) {
+                        delivered = false;
+                    }
+                    boolean wasDelivered = delivered;
+                    SwingUtilities.invokeLater(() -> {
+                        if (!dialog.isDisplayable()) return;
+                        sendOtpButton.setEnabled(true);
+                        resendOtpButton.setEnabled(true);
+                        if (wasDelivered) {
+                            otpNotice.setText("A 6-digit verification code has been sent to "
+                                    + recipient + ".");
+                        } else {
+                            otpNotice.setText("<html>Verification code generated for local session. "
+                                    + "Use OTP: <b>" + code + "</b></html>");
+                        }
+                    });
+                }, "towhitch-password-reset-email");
+                mailThread.setDaemon(true);
+                mailThread.start();
+            };
+
+            sendOtpButton.addActionListener(event -> {
+                String username = usernameField.getText().trim();
+                String email = emailField.getText().trim();
+                accountError.setForeground(theme.danger());
+                if (username.isEmpty() || email.isEmpty()) {
+                    accountError.setText("Enter both your username and email address.");
+                    return;
+                }
+                if (!email.matches("(?i)^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$")) {
+                    accountError.setText("Enter a valid email address.");
+                    return;
+                }
+                try {
+                    if (!hasPasswordResetAccount(normalizedPortal, username)) {
+                        accountError.setText("No active account was found for this username.");
+                        return;
+                    }
+                } catch (IOException e) {
+                    accountError.setText("Unable to verify the account. Please try again.");
+                    return;
+                }
+                verifiedUsername[0] = username;
+                verifiedEmail[0] = email;
+                stepLayout.show(steps, "OTP");
+                deliverOtp[0].run();
+            });
+            resendOtpButton.addActionListener(event -> deliverOtp[0].run());
+            verifyOtpButton.addActionListener(event -> {
+                String enteredCode = otpField.getText().trim();
+                if (System.currentTimeMillis() > otpExpiresAt[0]) {
+                    otpError.setText("This code has expired. Request a new OTP.");
+                    return;
+                }
+                if (failedAttempts[0] >= 5) {
+                    otpError.setText("Too many attempts. Request a new OTP to continue.");
+                    return;
+                }
+                if (!enteredCode.matches("\\d{6}")
+                        || !enteredCode.equals(generatedOtp[0])) {
+                    failedAttempts[0]++;
+                    otpError.setText("That code is not valid. Check it and try again.");
+                    return;
+                }
+                stepLayout.show(steps, "PASSWORD");
+            });
+            updatePasswordButton.addActionListener(event -> {
+                String password = new String(newPasswordField.getPassword());
+                String confirmation = new String(confirmPasswordField.getPassword());
+                if (password.length() < 8) {
+                    passwordError.setText("Use a password with at least 8 characters.");
+                    return;
+                }
+                if (!password.equals(confirmation)) {
+                    passwordError.setText("The password entries do not match.");
+                    return;
+                }
+                try {
+                    if (!updateAccountPassword(normalizedPortal, verifiedUsername[0], password)) {
+                        passwordError.setText("This account is no longer available. Start again.");
+                        stepLayout.show(steps, "ACCOUNT");
+                        return;
+                    }
+                } catch (IOException e) {
+                    passwordError.setText("Unable to save the new password. Please try again.");
+                    return;
+                }
+                newPasswordField.setText("");
+                confirmPasswordField.setText("");
+                stepLayout.show(steps, "SUCCESS");
+            });
+
+            stepLayout.show(steps, "ACCOUNT");
+            dialog.setVisible(true);
+        }
+
+        private static void addPasswordResetField(JPanel panel, String labelText,
+                                                  JComponent field,
+                                                  ThemeController theme) {
+            JLabel label = new JLabel(labelText);
+            label.setFont(new Font("SansSerif", Font.BOLD, 12));
+            label.setForeground(theme.text());
+            label.setAlignmentX(Component.LEFT_ALIGNMENT);
+            field.setPreferredSize(new Dimension(420, 38));
+            field.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+            field.setAlignmentX(Component.LEFT_ALIGNMENT);
+            panel.add(label);
+            panel.add(Box.createVerticalStrut(5));
+            panel.add(field);
+            panel.add(Box.createVerticalStrut(10));
+        }
+
+        private static JLabel passwordResetMessage(ThemeController theme) {
+            JLabel label = new JLabel(" ");
+            label.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            label.setForeground(theme.danger());
+            label.setAlignmentX(Component.LEFT_ALIGNMENT);
+            return label;
+        }
+
+        private static RoundedButton passwordResetButton(String text, ThemeController theme) {
+            RoundedButton button = new RoundedButton(
+                    text, theme.primaryButton(), Color.WHITE, 12, theme);
+            button.setFont(new Font("SansSerif", Font.BOLD, 13));
+            button.setPreferredSize(new Dimension(160, 40));
+            button.setMinimumSize(new Dimension(160, 40));
+            button.setMaximumSize(new Dimension(160, 40));
+            return button;
+        }
+
+        private static JButton passwordResetLink(String text, ThemeController theme) {
+            JButton button = new JButton(text);
+            button.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            button.setForeground(theme.isDark()
+                    ? new Color(0xD6C1A3) : new Color(0x7C5B32));
+            button.setOpaque(false);
+            button.setContentAreaFilled(false);
+            button.setBorderPainted(false);
+            button.setFocusPainted(false);
+            button.setMargin(new Insets(0, 0, 0, 0));
+            button.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
+            return button;
+        }
+
+        private static boolean hasPasswordResetAccount(String portal, String username)
+                throws IOException {
+            if ("OWNER".equals(portal)) {
+                for (UserAccount account : loadUsers()) {
+                    if ("OWNER".equalsIgnoreCase(account.role)
+                            && account.username.equalsIgnoreCase(username)) return true;
+                }
+                return false;
+            }
+            for (StaffAccount account : loadStaffAccounts()) {
+                if (account.username.equalsIgnoreCase(username)) {
+                    return "APPROVED".equalsIgnoreCase(account.status);
+                }
+            }
+            for (UserAccount account : loadUsers()) {
+                if ("STAFF".equalsIgnoreCase(account.role)
+                        && account.username.equalsIgnoreCase(username)) return true;
+            }
+            return false;
+        }
+
+        private static synchronized boolean updateAccountPassword(
+                String portal, String username, String password) throws IOException {
+            if (password == null || password.length() < 8) {
+                throw new IllegalArgumentException("Password must contain at least 8 characters.");
+            }
+            if ("OWNER".equals(portal)) {
+                List<UserAccount> users = loadUsers();
+                for (UserAccount account : users) {
+                    if ("OWNER".equalsIgnoreCase(account.role)
+                            && account.username.equalsIgnoreCase(username)) {
+                        account.password = password;
+                        saveUsers(users);
+                        return true;
+                    }
+                }
+                return false;
+            }
+            List<StaffAccount> staffAccounts = loadStaffAccounts();
+            for (int i = 0; i < staffAccounts.size(); i++) {
+                StaffAccount account = staffAccounts.get(i);
+                if (account.username.equalsIgnoreCase(username)) {
+                    if (!"APPROVED".equalsIgnoreCase(account.status)) return false;
+                    staffAccounts.set(i, new StaffAccount(account.id, account.fullName,
+                            account.displayName, account.username, password,
+                            account.status, account.createdAtIso));
+                    saveStaffAccounts(staffAccounts);
+                    return true;
+                }
+            }
+            List<UserAccount> users = loadUsers();
+            for (UserAccount account : users) {
+                if ("STAFF".equalsIgnoreCase(account.role)
+                        && account.username.equalsIgnoreCase(username)) {
+                    account.password = password;
+                    saveUsers(users);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static boolean sendPasswordResetOtpEmail(String recipient, String otp)
+                throws IOException {
+            Path configFile = Paths.get("towhitch_mail.properties").toAbsolutePath();
+            if (!Files.isRegularFile(configFile)) return false;
+            java.util.Properties config = new java.util.Properties();
+            try (java.io.Reader reader = Files.newBufferedReader(
+                    configFile, StandardCharsets.UTF_8)) {
+                config.load(reader);
+            }
+            String sender = config.getProperty("SMTP_EMAIL", "").trim();
+            String appPassword = config.getProperty("SMTP_APP_PASSWORD", "")
+                    .replaceAll("\\s", "");
+            String senderUpper = sender.toUpperCase(Locale.ROOT);
+            if (senderUpper.contains("YOUR_") || senderUpper.contains("PLACEHOLDER")
+                    || !sender.matches("(?i)^[A-Z0-9._%+-]+@gmail\\.com$")
+                    || appPassword.length() != 16
+                    || appPassword.toUpperCase(Locale.ROOT).contains("YOUR_")) {
+                return false;
+            }
+
+            String script = "$ErrorActionPreference = 'Stop'\n"
+                    + "$mail = $null\n$smtp = $null\n$sent = 0\n"
+                    + "try {\n"
+                    + "  $mail = New-Object System.Net.Mail.MailMessage\n"
+                    + "  $mail.From = [System.Net.Mail.MailAddress]::new($env:TOWHITCH_SMTP_EMAIL)\n"
+                    + "  $mail.To.Add([System.Net.Mail.MailAddress]::new($env:TOWHITCH_SMTP_RECIPIENT))\n"
+                    + "  $mail.Subject = 'Tow Hitch by 5-21 ' + [char]0x2014 + ' Password Reset OTP'\n"
+                    + "  $mail.SubjectEncoding = [System.Text.Encoding]::UTF8\n"
+                    + "  $mail.BodyEncoding = [System.Text.Encoding]::UTF8\n"
+                    + "  $mail.Body = 'Your 6-digit Tow Hitch by 5-21 password reset OTP is ' "
+                    + " + $env:TOWHITCH_RESET_OTP + '. It expires in 10 minutes.'\n"
+                    + "  $smtp = New-Object System.Net.Mail.SmtpClient('smtp.gmail.com', 587)\n"
+                    + "  $smtp.EnableSsl = $true\n"
+                    + "  $smtp.UseDefaultCredentials = $false\n"
+                    + "  $smtp.Credentials = New-Object System.Net.NetworkCredential("
+                    + "$env:TOWHITCH_SMTP_EMAIL, $env:TOWHITCH_SMTP_APP_PASSWORD)\n"
+                    + "  $smtp.Timeout = 10000\n"
+                    + "  $smtp.Send($mail)\n"
+                    + "  $sent = 1\n"
+                    + "} catch {\n"
+                    + "  $sent = 0\n"
+                    + "} finally {\n"
+                    + "  if ($smtp -ne $null) { $smtp.Dispose() }\n"
+                    + "  if ($mail -ne $null) { $mail.Dispose() }\n"
+                    + "}\n"
+                    + "exit $sent";
+            ProcessBuilder builder = new ProcessBuilder("powershell.exe", "-NoLogo",
+                    "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                    "-Command", script);
+            builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            builder.redirectError(ProcessBuilder.Redirect.DISCARD);
+            builder.environment().put("TOWHITCH_SMTP_EMAIL", sender);
+            builder.environment().put("TOWHITCH_SMTP_APP_PASSWORD", appPassword);
+            builder.environment().put("TOWHITCH_SMTP_RECIPIENT", recipient);
+            builder.environment().put("TOWHITCH_RESET_OTP", otp);
+            Process process = builder.start();
+            try {
+                if (!process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                    return false;
+                }
+            } catch (InterruptedException e) {
+                process.destroyForcibly();
+                Thread.currentThread().interrupt();
+                throw new IOException("SMTP delivery was interrupted.", e);
+            }
+            return process.exitValue() == 0;
+        }
+
         public static synchronized void rememberLogin(String portal, String username)
                 throws IOException {
             String normalizedPortal = normalizeLoginPortal(portal);
@@ -6728,6 +7280,390 @@ public final class TowHitchCore {
                 Files.write(historyFile, line.getBytes(StandardCharsets.UTF_8),
                         java.nio.file.StandardOpenOption.CREATE,
                         java.nio.file.StandardOpenOption.APPEND);
+            }
+
+            public static synchronized int backfillMaterialConsumptionUsedFor()
+                    throws IOException {
+                Path historyFile = Paths.get("history_logs.txt").toAbsolutePath();
+                if (!Files.isRegularFile(historyFile)) {
+                    return 0;
+                }
+                List<String> lines = Files.readAllLines(historyFile, StandardCharsets.UTF_8);
+                List<BackfillLogEntry> productions = new ArrayList<>();
+                List<BackfillLogEntry> consumptions = new ArrayList<>();
+                for (int index = 0; index < lines.size(); index++) {
+                    BackfillLogEntry entry = parseBackfillLogEntry(index, lines.get(index));
+                    if (entry == null) {
+                        continue;
+                    }
+                    if (entry.production) {
+                        productions.add(entry);
+                    } else if (entry.consumption) {
+                        consumptions.add(entry);
+                    }
+                }
+
+                Map<BackfillLogEntry, String> recovered = new LinkedHashMap<>();
+                List<BackfillLogEntry> unresolved = new ArrayList<>();
+                for (BackfillLogEntry consumption : consumptions) {
+                    if (!isMissingUsedFor(consumption.product)) {
+                        continue;
+                    }
+                    String match = matchProducedProduct(consumption, productions);
+                    if (match == null) {
+                        unresolved.add(consumption);
+                    } else {
+                        recovered.put(consumption, match);
+                    }
+                }
+
+                if (!unresolved.isEmpty()) {
+                    Map<String, Map<String, Integer>> materialsByBatch =
+                            new LinkedHashMap<>();
+                    for (BackfillLogEntry consumption : consumptions) {
+                        if (consumption.actor.isEmpty() || consumption.timestamp == null
+                                || consumption.materials.isEmpty()) {
+                            continue;
+                        }
+                        String batch = backfillBatchKey(consumption);
+                        Map<String, Integer> quantities = materialsByBatch.computeIfAbsent(
+                                batch, ignored -> new LinkedHashMap<>());
+                        for (Map.Entry<String, Integer> material
+                                : consumption.materials.entrySet()) {
+                            String key = material.getKey().toLowerCase(Locale.ROOT);
+                            quantities.put(key, quantities.getOrDefault(key, 0)
+                                    + material.getValue());
+                        }
+                    }
+                    Map<String, List<BOMItem>> recipes = loadBOM();
+                    for (BackfillLogEntry consumption : unresolved) {
+                        if (consumption.timestamp == null || consumption.actor.isEmpty()) {
+                            continue;
+                        }
+                        Map<String, Integer> actual = materialsByBatch.get(
+                                backfillBatchKey(consumption));
+                        String inferred = inferProductFromBOM(actual, recipes);
+                        if (inferred != null) {
+                            recovered.put(consumption, inferred);
+                        }
+                    }
+                }
+
+                if (recovered.isEmpty()) {
+                    return 0;
+                }
+                for (Map.Entry<BackfillLogEntry, String> recovery : recovered.entrySet()) {
+                    BackfillLogEntry entry = recovery.getKey();
+                    String updatedMessage = addUsedForProduct(entry.cleanMessage,
+                            recovery.getValue());
+                    String accountMetadata = "";
+                    int marker = entry.rawMessage.lastIndexOf(HISTORY_ACCOUNT_MARKER);
+                    if (marker >= 0 && entry.rawMessage.endsWith("]")) {
+                        accountMetadata = " " + entry.rawMessage.substring(marker);
+                    }
+                    lines.set(entry.index, entry.linePrefix + updatedMessage + accountMetadata);
+                }
+                Files.write(historyFile, lines, StandardCharsets.UTF_8);
+                return recovered.size();
+            }
+
+            private static BackfillLogEntry parseBackfillLogEntry(int index, String line) {
+                String timestampText = "";
+                String linePrefix = "";
+                String rawMessage;
+                if (line.startsWith("[") && line.contains("] ")) {
+                    int end = line.indexOf("] ");
+                    timestampText = line.substring(1, end).trim();
+                    linePrefix = line.substring(0, end + 2);
+                    rawMessage = line.substring(end + 2);
+                } else {
+                    int separator = line.indexOf('\t');
+                    if (separator > 0) {
+                        timestampText = line.substring(0, separator).trim();
+                        linePrefix = line.substring(0, separator + 1);
+                        rawMessage = line.substring(separator + 1);
+                    } else {
+                        return null;
+                    }
+                }
+                LocalDateTime timestamp = parseHistoryTimestamp(timestampText);
+                String cleanMessage = stripHistoryAccountMetadata(rawMessage).trim();
+                if (cleanMessage.isEmpty()) {
+                    return null;
+                }
+                BackfillLogEntry entry = new BackfillLogEntry(index, linePrefix,
+                        rawMessage, cleanMessage, timestamp);
+                String lower = cleanMessage.toLowerCase(Locale.ROOT);
+                entry.actor = extractHistoryActor(cleanMessage, rawMessage);
+                if (lower.startsWith("produced:")) {
+                    entry.production = true;
+                    entry.product = parseProducedProduct(
+                            cleanMessage.substring("Produced:".length()).trim());
+                } else if (lower.startsWith("deducted:")) {
+                    entry.consumption = true;
+                    parseDeductedMaterial(entry,
+                            cleanMessage.substring("Deducted:".length()).trim());
+                } else if (lower.startsWith("consumed for ")) {
+                    entry.consumption = true;
+                    int colon = cleanMessage.indexOf(": ");
+                    if (colon > 0) {
+                        entry.product = cleanMessage.substring(
+                                "Consumed for ".length(), colon).trim();
+                        parseLegacyConsumedMaterial(entry,
+                                cleanMessage.substring(colon + 2));
+                    }
+                } else {
+                    return null;
+                }
+                return entry;
+            }
+
+            private static LocalDateTime parseHistoryTimestamp(String value) {
+                String timestamp = value == null ? "" : value.trim();
+                DateTimeFormatter[] formats = {
+                    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"),
+                    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+                };
+                for (DateTimeFormatter format : formats) {
+                    try {
+                        return LocalDateTime.parse(timestamp, format);
+                    } catch (java.time.format.DateTimeParseException ignored) {
+                    }
+                }
+                try {
+                    return LocalDateTime.parse(timestamp);
+                } catch (java.time.format.DateTimeParseException ignored) {
+                    return null;
+                }
+            }
+
+            private static String extractHistoryActor(String message, String rawMessage) {
+                int start = message.lastIndexOf(" (by ");
+                if (start >= 0 && message.endsWith(")")) {
+                    return message.substring(start + 5, message.length() - 1).trim();
+                }
+                int marker = rawMessage.lastIndexOf(HISTORY_ACCOUNT_MARKER);
+                if (marker >= 0 && rawMessage.endsWith("]")) {
+                    String encodedAccount = rawMessage.substring(
+                            marker + HISTORY_ACCOUNT_MARKER.length(), rawMessage.length() - 1);
+                    int separator = encodedAccount.indexOf(':');
+                    if (separator >= 0) {
+                        try {
+                            return new String(Base64.getUrlDecoder().decode(
+                                    encodedAccount.substring(separator + 1)),
+                                    StandardCharsets.UTF_8).trim();
+                        } catch (IllegalArgumentException ignored) {
+                        }
+                    }
+                }
+                return "";
+            }
+
+            private static String parseProducedProduct(String value) {
+                String product = value;
+                int actor = product.lastIndexOf(" (by ");
+                if (actor >= 0 && product.endsWith(")")) {
+                    product = product.substring(0, actor).trim();
+                }
+                product = product.replaceFirst("^\\d+\\s+", "");
+                product = product.replaceFirst("\\s+\\(\\d+\\)$", "");
+                return product.trim();
+            }
+
+            private static void parseDeductedMaterial(BackfillLogEntry entry, String value) {
+                String deduction = value;
+                int actor = deduction.lastIndexOf(" (by ");
+                if (actor >= 0 && deduction.endsWith(")")) {
+                    deduction = deduction.substring(0, actor).trim();
+                }
+                int usedFor = deduction.indexOf(" - for ");
+                if (usedFor >= 0) {
+                    entry.product = deduction.substring(usedFor + " - for ".length()).trim();
+                    deduction = deduction.substring(0, usedFor).trim();
+                }
+                java.util.regex.Matcher matcher = java.util.regex.Pattern
+                        .compile("^(\\d+)\\s+(.+)$").matcher(deduction);
+                if (matcher.matches()) {
+                    try {
+                        entry.quantity = Integer.parseInt(matcher.group(1));
+                        entry.material = matcher.group(2).trim();
+                        addBackfillMaterial(entry, entry.material, entry.quantity);
+                    } catch (NumberFormatException ignored) {
+                        entry.quantity = 0;
+                    }
+                }
+            }
+
+            private static void parseLegacyConsumedMaterial(BackfillLogEntry entry, String value) {
+                String actorFree = value;
+                int actor = actorFree.lastIndexOf(" (by ");
+                if (actor >= 0 && actorFree.endsWith(")")) {
+                    actorFree = actorFree.substring(0, actor).trim();
+                }
+                for (String part : actorFree.split(",\\s*")) {
+                    String material = part.trim();
+                    java.util.regex.Matcher legacyQuantity = java.util.regex.Pattern
+                            .compile("^(.+?)\\s+\\((\\d+)\\)$").matcher(material);
+                    java.util.regex.Matcher leadingQuantity = java.util.regex.Pattern
+                            .compile("^(\\d+)\\s+(.+)$").matcher(material);
+                    try {
+                        if (legacyQuantity.matches()) {
+                            addBackfillMaterial(entry, legacyQuantity.group(1).trim(),
+                                    Integer.parseInt(legacyQuantity.group(2)));
+                        } else if (leadingQuantity.matches()) {
+                            addBackfillMaterial(entry, leadingQuantity.group(2).trim(),
+                                    Integer.parseInt(leadingQuantity.group(1)));
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+
+            private static void addBackfillMaterial(BackfillLogEntry entry, String material,
+                    int quantity) {
+                if (material == null || material.trim().isEmpty() || quantity <= 0) {
+                    return;
+                }
+                String key = material.trim();
+                entry.materials.put(key, entry.materials.getOrDefault(key, 0) + quantity);
+                if (entry.material.isEmpty()) {
+                    entry.material = key;
+                    entry.quantity = quantity;
+                }
+            }
+
+            private static boolean isMissingUsedFor(String product) {
+                if (product == null) {
+                    return true;
+                }
+                String value = product.trim();
+                return value.isEmpty() || value.equals("\u2014")
+                        || value.equals("\u2013") || value.equals("-");
+            }
+
+            private static String matchProducedProduct(BackfillLogEntry consumption,
+                    List<BackfillLogEntry> productions) {
+                if (consumption.timestamp == null || consumption.actor.isEmpty()) {
+                    return null;
+                }
+                long closestSeconds = Long.MAX_VALUE;
+                String closestProduct = null;
+                boolean ambiguous = false;
+                for (BackfillLogEntry production : productions) {
+                    if (production.timestamp == null || production.actor.isEmpty()
+                            || !production.actor.equalsIgnoreCase(consumption.actor)
+                            || production.product.isEmpty()) {
+                        continue;
+                    }
+                    long seconds = Math.abs(ChronoUnit.SECONDS.between(
+                            consumption.timestamp, production.timestamp));
+                    if (seconds > 60) {
+                        continue;
+                    }
+                    if (seconds < closestSeconds) {
+                        closestSeconds = seconds;
+                        closestProduct = production.product;
+                        ambiguous = false;
+                    } else if (seconds == closestSeconds
+                            && !production.product.equalsIgnoreCase(closestProduct)) {
+                        ambiguous = true;
+                    }
+                }
+                return ambiguous ? null : closestProduct;
+            }
+
+            private static String backfillBatchKey(BackfillLogEntry entry) {
+                return entry.timestamp.toString() + "\t" + entry.actor.toLowerCase(Locale.ROOT);
+            }
+
+            private static String inferProductFromBOM(Map<String, Integer> actual,
+                    Map<String, List<BOMItem>> recipes) {
+                if (actual == null || actual.isEmpty()) {
+                    return null;
+                }
+                String match = null;
+                for (Map.Entry<String, List<BOMItem>> recipe : recipes.entrySet()) {
+                    Map<String, Integer> required = new LinkedHashMap<>();
+                    for (BOMItem item : recipe.getValue()) {
+                        String key = item.materialName.trim().toLowerCase(Locale.ROOT);
+                        required.put(key, required.getOrDefault(key, 0)
+                                + item.quantityRequired);
+                    }
+                    if (required.isEmpty() || required.size() != actual.size()) {
+                        continue;
+                    }
+                    Integer scale = null;
+                    boolean matches = true;
+                    for (Map.Entry<String, Integer> need : required.entrySet()) {
+                        Integer used = actual.get(need.getKey());
+                        if (used == null || need.getValue() <= 0
+                                || used % need.getValue() != 0) {
+                            matches = false;
+                            break;
+                        }
+                        int currentScale = used / need.getValue();
+                        if (currentScale < 1
+                                || scale != null && scale.intValue() != currentScale) {
+                            matches = false;
+                            break;
+                        }
+                        scale = currentScale;
+                    }
+                    if (matches) {
+                        if (match != null) {
+                            return null;
+                        }
+                        match = recipe.getKey();
+                    }
+                }
+                return match;
+            }
+
+            private static String addUsedForProduct(String message, String product) {
+                if (message.startsWith("Deducted: ")) {
+                    int actor = message.lastIndexOf(" (by ");
+                    String suffix = actor >= 0 && message.endsWith(")")
+                            ? message.substring(actor) : "";
+                    String deduction = suffix.isEmpty()
+                            ? message.substring("Deducted: ".length())
+                            : message.substring("Deducted: ".length(), actor);
+                    int existingUsedFor = deduction.indexOf(" - for ");
+                    if (existingUsedFor >= 0) {
+                        deduction = deduction.substring(0, existingUsedFor).trim();
+                    }
+                    return "Deducted: " + deduction + " - for " + product + suffix;
+                }
+                if (message.startsWith("Consumed for ")) {
+                    int colon = message.indexOf(": ");
+                    if (colon >= 0) {
+                        return "Consumed for " + product + message.substring(colon);
+                    }
+                }
+                return message;
+            }
+
+            private static final class BackfillLogEntry {
+                private final int index;
+                private final String linePrefix;
+                private final String rawMessage;
+                private final String cleanMessage;
+                private final LocalDateTime timestamp;
+                private String actor = "";
+                private String product = "";
+                private String material = "";
+                private int quantity;
+                private final Map<String, Integer> materials = new LinkedHashMap<>();
+                private boolean production;
+                private boolean consumption;
+
+                private BackfillLogEntry(int index, String linePrefix, String rawMessage,
+                        String cleanMessage, LocalDateTime timestamp) {
+                    this.index = index;
+                    this.linePrefix = linePrefix;
+                    this.rawMessage = rawMessage;
+                    this.cleanMessage = cleanMessage;
+                    this.timestamp = timestamp;
+                }
             }
 
             public static Map<String, List<BOMItem>> loadBOM() throws IOException {

@@ -73,15 +73,15 @@
 2026-11-26 10:40	Approved stock request: 100 Tie-down rings requested by Camille - Approved by Owner Shop Owner
 2026-11-26 10:40	Approved stock request: 50 Safety chains requested by Camille - Approved by Owner Shop Owner
 2026-12-06 11:24	Produced: 1 Cargo Basket (by Camille)
-2026-12-06 11:24	Deducted: 4 Square steel tubing (by Camille)
-2026-12-06 11:24	Deducted: 2 Steel flat bars (by Camille)
-2026-12-06 11:24	Deducted: 1 Expanded metal mesh (by Camille)
-2026-12-06 11:24	Deducted: 4 Bolts (by Camille)
-2026-12-06 11:24	Deducted: 4 Nuts (by Camille)
-2026-12-06 11:24	Deducted: 4 Washers (by Camille)
-2026-12-06 11:24	Deducted: 1 Welding rods (by Camille)
-2026-12-06 11:24	Deducted: 1 Metal primer (by Camille)
-2026-12-06 11:24	Deducted: 1 Paint (by Camille)
+2026-12-06 11:24	Deducted: 4 Square steel tubing - for Cargo Basket (by Camille)
+2026-12-06 11:24	Deducted: 2 Steel flat bars - for Cargo Basket (by Camille)
+2026-12-06 11:24	Deducted: 1 Expanded metal mesh - for Cargo Basket (by Camille)
+2026-12-06 11:24	Deducted: 4 Bolts - for Cargo Basket (by Camille)
+2026-12-06 11:24	Deducted: 4 Nuts - for Cargo Basket (by Camille)
+2026-12-06 11:24	Deducted: 4 Washers - for Cargo Basket (by Camille)
+2026-12-06 11:24	Deducted: 1 Welding rods - for Cargo Basket (by Camille)
+2026-12-06 11:24	Deducted: 1 Metal primer - for Cargo Basket (by Camille)
+2026-12-06 11:24	Deducted: 1 Paint - for Cargo Basket (by Camille)
 2026-12-06 11:36	Completed customer order: CO-001 - 1 Cargo Basket released to Walk-in Customer - Confirmed by Admin
 2026-12-06 12:54	Approved stock request: 80 Steel bars requested by Camille - Approved by Owner Shop Owner
 2026-12-06 12:54	Approved stock request: 90 Steel hitch ball requested by Camille - Approved by Owner Shop Owner
@@ -101,17 +101,17 @@
 2026-12-06 16:03	Rejected stock request: 30 Steel plates requested by Shop Owner - Rejected by Owner Shop Owner
 2026-12-06 16:03	Adjusted inventory: Steel plates to Qty: 50
 2026-12-06 16:10	Produced: 1 Bike Rack (by Sofia)
-2026-12-06 16:10	Deducted: 3 Square steel tubing (by Sofia)
-2026-12-06 16:10	Deducted: 1 Round steel tubing (by Sofia)
-2026-12-06 16:10	Deducted: 1 Steel flat bars (by Sofia)
-2026-12-06 16:10	Deducted: 1 Steel rods (by Sofia)
-2026-12-06 16:10	Deducted: 2 Rubber straps (by Sofia)
-2026-12-06 16:10	Deducted: 4 Bolts (by Sofia)
-2026-12-06 16:10	Deducted: 4 Nuts (by Sofia)
-2026-12-06 16:10	Deducted: 4 Washers (by Sofia)
-2026-12-06 16:10	Deducted: 1 Welding rods (by Sofia)
-2026-12-06 16:10	Deducted: 1 Metal primer (by Sofia)
-2026-12-06 16:10	Deducted: 1 Paint (by Sofia)
+2026-12-06 16:10	Deducted: 3 Square steel tubing - for Bike Rack (by Sofia)
+2026-12-06 16:10	Deducted: 1 Round steel tubing - for Bike Rack (by Sofia)
+2026-12-06 16:10	Deducted: 1 Steel flat bars - for Bike Rack (by Sofia)
+2026-12-06 16:10	Deducted: 1 Steel rods - for Bike Rack (by Sofia)
+2026-12-06 16:10	Deducted: 2 Rubber straps - for Bike Rack (by Sofia)
+2026-12-06 16:10	Deducted: 4 Bolts - for Bike Rack (by Sofia)
+2026-12-06 16:10	Deducted: 4 Nuts - for Bike Rack (by Sofia)
+2026-12-06 16:10	Deducted: 4 Washers - for Bike Rack (by Sofia)
+2026-12-06 16:10	Deducted: 1 Welding rods - for Bike Rack (by Sofia)
+2026-12-06 16:10	Deducted: 1 Metal primer - for Bike Rack (by Sofia)
+2026-12-06 16:10	Deducted: 1 Paint - for Bike Rack (by Sofia)
 2026-12-06 16:11	Completed customer order: CO-002 - 1 Bike Rack for Walk-in Customer - Released by Sofia
 2026-12-07 19:50	Placed customer order: CO-003 - 1 item(s) for Angelica - Walk-In kiosk
 2026-12-07 19:51	Cancelled customer order: CO-003 - Cancelled by Camille
@@ -124,33 +124,33 @@
 2026-12-08 00:00	Placed customer order: CO-008 - 2 item(s) for CRYSTAL - Walk-In kiosk
 2026-12-08 02:05	Placed customer order: CO-009 - 1 item(s) for Lhea Adriano - Walk-In kiosk
 2026-12-08 03:25	Produced: 1 Motor Rack Carrier (by Camille)
-2026-12-08 03:25	Deducted: 5 Square steel tubing (by Camille)
-2026-12-08 03:25	Deducted: 2 Steel plates (by Camille)
-2026-12-08 03:25	Deducted: 2 Steel flat bars (by Camille)
-2026-12-08 03:25	Deducted: 1 Steel rods (by Camille)
-2026-12-08 03:25	Deducted: 1 Expanded metal mesh (by Camille)
-2026-12-08 03:25	Deducted: 1 Wheel chock (by Camille)
-2026-12-08 03:25	Deducted: 4 Tie-down rings (by Camille)
-2026-12-08 03:25	Deducted: 6 Bolts (by Camille)
-2026-12-08 03:25	Deducted: 6 Nuts (by Camille)
-2026-12-08 03:25	Deducted: 6 Washers (by Camille)
-2026-12-08 03:25	Deducted: 1 Welding rods (by Camille)
-2026-12-08 03:25	Deducted: 1 Metal primer (by Camille)
-2026-12-08 03:25	Deducted: 1 Paint (by Camille)
+2026-12-08 03:25	Deducted: 5 Square steel tubing - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 2 Steel plates - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 2 Steel flat bars - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 1 Steel rods - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 1 Expanded metal mesh - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 1 Wheel chock - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 4 Tie-down rings - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 6 Bolts - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 6 Nuts - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 6 Washers - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 1 Welding rods - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 1 Metal primer - for Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 1 Paint - for Motor Rack Carrier (by Camille)
 2026-12-08 03:26	Produced: 1 Motor Rack Carrier (by Camille)
-2026-12-08 03:26	Deducted: 5 Square steel tubing (by Camille)
-2026-12-08 03:26	Deducted: 2 Steel plates (by Camille)
-2026-12-08 03:26	Deducted: 2 Steel flat bars (by Camille)
-2026-12-08 03:26	Deducted: 1 Steel rods (by Camille)
-2026-12-08 03:26	Deducted: 1 Expanded metal mesh (by Camille)
-2026-12-08 03:26	Deducted: 1 Wheel chock (by Camille)
-2026-12-08 03:26	Deducted: 4 Tie-down rings (by Camille)
-2026-12-08 03:26	Deducted: 6 Bolts (by Camille)
-2026-12-08 03:26	Deducted: 6 Nuts (by Camille)
-2026-12-08 03:26	Deducted: 6 Washers (by Camille)
-2026-12-08 03:26	Deducted: 1 Welding rods (by Camille)
-2026-12-08 03:26	Deducted: 1 Metal primer (by Camille)
-2026-12-08 03:26	Deducted: 1 Paint (by Camille)
+2026-12-08 03:26	Deducted: 5 Square steel tubing - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 2 Steel plates - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 2 Steel flat bars - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 1 Steel rods - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 1 Expanded metal mesh - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 1 Wheel chock - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 4 Tie-down rings - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 6 Bolts - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 6 Nuts - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 6 Washers - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 1 Welding rods - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 1 Metal primer - for Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 1 Paint - for Motor Rack Carrier (by Camille)
 2026-12-08 04:11	Adjusted inventory: Mild steel plates to Qty: 5
 2026-12-08 04:12	Adjusted inventory: Square steel tubing to Qty: 10
 2026-12-08 04:12	Adjusted inventory: Steel flat bars to Qty: 23
@@ -162,20 +162,20 @@
 2026-12-08 04:16	Requested restock: 13 Washers - Requested by Camille
 2026-12-08 04:17	Requested restock: 10 Mild steel plates - Requested by Camille
 2026-12-08 09:38	Produced: 1 Clamp (by Sofia)
-2026-12-08 09:38	Deducted: 2 Steel plates (by Sofia)
-2026-12-08 09:38	Deducted: 1 Steel bars (by Sofia)
-2026-12-08 09:38	Deducted: 1 Bolts (by Sofia)
-2026-12-08 09:38	Deducted: 1 Nuts (by Sofia)
-2026-12-08 09:38	Deducted: 2 Washers (by Sofia)
-2026-12-08 09:38	Deducted: 1 Welding rods (by Sofia)
-2026-12-08 09:38	Deducted: 1 Metal primer (by Sofia)
-2026-12-08 09:38	Deducted: 1 Paint (by Sofia)
+2026-12-08 09:38	Deducted: 2 Steel plates - for Clamp (by Sofia)
+2026-12-08 09:38	Deducted: 1 Steel bars - for Clamp (by Sofia)
+2026-12-08 09:38	Deducted: 1 Bolts - for Clamp (by Sofia)
+2026-12-08 09:38	Deducted: 1 Nuts - for Clamp (by Sofia)
+2026-12-08 09:38	Deducted: 2 Washers - for Clamp (by Sofia)
+2026-12-08 09:38	Deducted: 1 Welding rods - for Clamp (by Sofia)
+2026-12-08 09:38	Deducted: 1 Metal primer - for Clamp (by Sofia)
+2026-12-08 09:38	Deducted: 1 Paint - for Clamp (by Sofia)
 2026-12-08 09:39	Produced: 1 Hitch Ball Assembly (by Sofia)
-2026-12-08 09:39	Deducted: 1 Steel hitch ball (by Sofia)
-2026-12-08 09:39	Deducted: 1 Steel mounting plate (by Sofia)
-2026-12-08 09:39	Deducted: 2 Bolts (by Sofia)
-2026-12-08 09:39	Deducted: 2 Nuts (by Sofia)
-2026-12-08 09:39	Deducted: 2 Washers (by Sofia)
+2026-12-08 09:39	Deducted: 1 Steel hitch ball - for Hitch Ball Assembly (by Sofia)
+2026-12-08 09:39	Deducted: 1 Steel mounting plate - for Hitch Ball Assembly (by Sofia)
+2026-12-08 09:39	Deducted: 2 Bolts - for Hitch Ball Assembly (by Sofia)
+2026-12-08 09:39	Deducted: 2 Nuts - for Hitch Ball Assembly (by Sofia)
+2026-12-08 09:39	Deducted: 2 Washers - for Hitch Ball Assembly (by Sofia)
 2026-12-08 15:02	Placed customer order: CO-010 - 1 item(s) for Jan Real - Walk-In kiosk
 2026-12-08 16:04	Placed customer order for Khurt Mendoza (1 item(s)) - Entered by Shop Owner
 2026-12-08 16:54	Placed customer order for Keiro (1 item(s)) - Entered by Shop Owner
@@ -185,3 +185,23 @@
 2026-12-08 17:41	Placed customer order for Ned Manor (2 item(s)) - Entered by Sofia [account:c29maWFfc3RhZmY:U29maWE]
 2026-12-08 19:54	Completed customer order: CO-009 - Clamp for Lhea Adriano - Released by Sofia [account:c29maWFfc3RhZmY:U29maWE]
 2026-12-08 19:54	Completed customer order: CO-008 - 1x Hitch Ball Assembly, 1x Motor Rack Carrier for CRYSTAL - Released by Sofia [account:c29maWFfc3RhZmY:U29maWE]
+2026-12-08 21:13	Placed customer order for Roy Garcia (1 item(s)) - Entered by Sofia [account:c29maWFfc3RhZmY:U29maWE]
+2026-12-08 22:15	Placed customer order: CO-016 - 1 item(s) for BGWGOWGIWGN - Walk-In kiosk
+2026-12-08 22:42	Approved stock request: 1 Expanded metal mesh requested by Sofia - Approved by Owner Shop Owner [account:c29maWFfc3RhZmY:U29maWE]
+2026-12-08 22:57	Cancelled customer order: CO-010 - 1 Hitch Ball Assembly for Jan Real - Cancelled by Owner Shop Owner
+2026-12-09 01:44	Placed customer order: CO-017 - 1 item(s) for Jan Real - Walk-In kiosk
+2026-12-09 01:50	Added material: Electrical Tape (Qty: 3, Min Alert: 5)
+2026-12-09 01:56	Approved stock request: 5 Washers requested by Camille - Approved by Owner Shop Owner [account::Q2FtaWxsZQ]
+2026-12-09 01:57	Produced: 1 Cargo Basket (by Khurt) [account:a2h1cnRfc3RhZmY:S2h1cnQ]
+2026-12-09 01:57	Deducted: 4 Square steel tubing - for Cargo Basket (by Khurt) [account:a2h1cnRfc3RhZmY:S2h1cnQ]
+2026-12-09 01:57	Deducted: 2 Steel flat bars - for Cargo Basket (by Khurt) [account:a2h1cnRfc3RhZmY:S2h1cnQ]
+2026-12-09 01:57	Deducted: 1 Expanded metal mesh - for Cargo Basket (by Khurt) [account:a2h1cnRfc3RhZmY:S2h1cnQ]
+2026-12-09 01:57	Deducted: 4 Bolts - for Cargo Basket (by Khurt) [account:a2h1cnRfc3RhZmY:S2h1cnQ]
+2026-12-09 01:57	Deducted: 4 Nuts - for Cargo Basket (by Khurt) [account:a2h1cnRfc3RhZmY:S2h1cnQ]
+2026-12-09 01:57	Deducted: 4 Washers - for Cargo Basket (by Khurt) [account:a2h1cnRfc3RhZmY:S2h1cnQ]
+2026-12-09 01:57	Deducted: 1 Welding rods - for Cargo Basket (by Khurt) [account:a2h1cnRfc3RhZmY:S2h1cnQ]
+2026-12-09 01:57	Deducted: 1 Metal primer - for Cargo Basket (by Khurt) [account:a2h1cnRfc3RhZmY:S2h1cnQ]
+2026-12-09 01:57	Deducted: 1 Paint - for Cargo Basket (by Khurt) [account:a2h1cnRfc3RhZmY:S2h1cnQ]
+2026-12-09 02:38	Deleted material: Electrical Tape
+2026-12-09 03:57	Added material: Black Paint (Qty: 1, Min Alert: 5)
+2026-12-09 03:58	Deleted material: Black Paint

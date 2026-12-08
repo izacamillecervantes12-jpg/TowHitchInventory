@@ -67,6 +67,8 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.JScrollBar;
+import javax.swing.JViewport;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.JTextArea;
@@ -122,6 +124,7 @@ public class OwnerApp {
     private JLabel loginTitle;
     private JLabel loginSubtitle;
     private JLabel loginMessage;
+    private JLabel loginUsernameError;
     private JLabel loginFooter;
     private JLabel loginBadge;
     private javax.swing.JWindow notificationPopup;
@@ -151,6 +154,7 @@ public class OwnerApp {
     private boolean orderRequestNotifications = true;
     private boolean confirmBeforeDeleting = true;
     private boolean stockRequestSelectionMode;
+    private String inventoryHighlightName = "";
     private final Set<String> selectedStockRequestIds = new HashSet<>();
     private boolean trashSelectionMode;
     private final Set<String> selectedTrashEntryIds = new HashSet<>();
@@ -268,10 +272,32 @@ public class OwnerApp {
         rememberMe.setSelectedIcon(rememberIcon);
         rememberMe.setIconTextGap(8);
         addLoginGridRow(content, usernameLabel, 3, 0, 6, 0, GridBagConstraints.WEST);
-        addLoginGridRow(content, username, 4, 0, 16, 0, GridBagConstraints.WEST);
-        addLoginGridRow(content, passwordLabel, 5, 0, 6, 0, GridBagConstraints.WEST);
-        addLoginGridRow(content, passwordInput, 6, 0, 4, 0, GridBagConstraints.WEST);
-        addLoginGridRow(content, rememberMe, 7, 0, 12, 0, GridBagConstraints.WEST);
+        addLoginGridRow(content, username, 4, 0, 2, 0, GridBagConstraints.WEST);
+        loginUsernameError = loginValidationLabel();
+        addLoginGridRow(content, loginUsernameError, 5, 0, 10, 0,
+                GridBagConstraints.WEST);
+        addLoginGridRow(content, passwordLabel, 6, 0, 6, 0, GridBagConstraints.WEST);
+        addLoginGridRow(content, passwordInput, 7, 0, 2, 0, GridBagConstraints.WEST);
+        JPanel rememberRow = new JPanel(new BorderLayout());
+        rememberRow.setOpaque(false);
+        rememberRow.setPreferredSize(new Dimension(394, rememberMe.getPreferredSize().height));
+        rememberRow.setMinimumSize(rememberRow.getPreferredSize());
+        rememberRow.setMaximumSize(rememberRow.getPreferredSize());
+        rememberRow.add(rememberMe, BorderLayout.WEST);
+        JButton forgotPassword = new JButton("Forgot password?");
+        forgotPassword.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        forgotPassword.setForeground(theme.isDark()
+                ? new Color(0xD6C1A3) : new Color(0x7C5B32));
+        forgotPassword.setOpaque(false);
+        forgotPassword.setContentAreaFilled(false);
+        forgotPassword.setBorderPainted(false);
+        forgotPassword.setFocusPainted(false);
+        forgotPassword.setMargin(new Insets(0, 0, 0, 0));
+        forgotPassword.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
+        forgotPassword.addActionListener(event ->
+                TowHitchCore.showPasswordResetDialog(frame, theme, "OWNER"));
+        rememberRow.add(forgotPassword, BorderLayout.EAST);
+        addLoginGridRow(content, rememberRow, 9, 0, 12, 0, GridBagConstraints.WEST);
         try {
             installRememberedLoginAutocomplete("OWNER", username, password, rememberMe);
         } catch (IOException e) {
@@ -280,13 +306,8 @@ public class OwnerApp {
                     "Remember Me", JOptionPane.WARNING_MESSAGE);
         }
 
-        loginMessage = new JLabel(" ");
-        loginMessage.setFont(new Font("SansSerif", Font.PLAIN, 12));
-        loginMessage.setForeground(theme.danger());
-        loginMessage.setVisible(false);
-        loginMessage.setPreferredSize(new Dimension(394, 25));
-        loginMessage.setMaximumSize(new Dimension(394, 25));
-        addLoginGridRow(content, loginMessage, 8, 0, 0, 0, GridBagConstraints.WEST);
+        loginMessage = loginValidationLabel();
+        addLoginGridRow(content, loginMessage, 8, 0, 10, 0, GridBagConstraints.WEST);
 
         LoginButton signIn = new LoginButton("Log in");
         signIn.setMaximumSize(new Dimension(395, 44));
@@ -294,7 +315,7 @@ public class OwnerApp {
         signIn.setMinimumSize(new Dimension(395, 44));
         signIn.addActionListener(event -> authenticateOwner(username, password, rememberMe));
         password.addActionListener(event -> authenticateOwner(username, password, rememberMe));
-        addLoginGridRow(content, signIn, 9, 0, 0, 0, GridBagConstraints.WEST);
+        addLoginGridRow(content, signIn, 10, 0, 0, 0, GridBagConstraints.WEST);
 
         Dimension contentSize = content.getPreferredSize();
         contentSize.width = 395;
@@ -313,7 +334,7 @@ public class OwnerApp {
         card.add(Box.createVerticalStrut(32));
         card.add(loginFooter);
         card.setPreferredSize(new Dimension(468,
-                centeredContent.getPreferredSize().height + 32 + 42 + 38 + 36));
+                centeredContent.getPreferredSize().height + 32 + 42 + 38 + 36 + 15));
         root.setLoginComponents(card, new ThemeSwitchButton());
         frame.setContentPane(root);
         frame.revalidate();
@@ -353,6 +374,16 @@ public class OwnerApp {
         return label;
     }
 
+    private JLabel loginValidationLabel() {
+        JLabel label = new JLabel(" ", SwingConstants.LEFT);
+        label.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        label.setForeground(theme.danger());
+        label.setPreferredSize(new Dimension(394, 16));
+        label.setMinimumSize(new Dimension(394, 16));
+        label.setMaximumSize(new Dimension(394, 16));
+        return label;
+    }
+
     private void addLoginGridRow(JPanel panel, Component component, int row,
                                  int topInset, int bottomInset, int verticalPadding,
                                  int anchor) {
@@ -381,6 +412,17 @@ public class OwnerApp {
                                    JCheckBox rememberMe) {
         String enteredUsername = username.getText().trim();
         String enteredPassword = new String(password.getPassword());
+        loginUsernameError.setText(" ");
+        loginUsernameError.setForeground(theme.danger());
+        loginMessage.setText(" ");
+        loginMessage.setForeground(theme.danger());
+        if (enteredUsername.isEmpty() || enteredPassword.isEmpty()) {
+            if (enteredUsername.isEmpty()) loginUsernameError.setText("Username is required.");
+            if (enteredPassword.isEmpty()) loginMessage.setText("Password is required.");
+            loginUsernameError.getParent().revalidate();
+            loginUsernameError.getParent().repaint();
+            return;
+        }
         try {
             TowHitchCore.UserAccount found = null;
             for (TowHitchCore.UserAccount account : TowHitchCore.loadUsers()) {
@@ -421,7 +463,7 @@ public class OwnerApp {
                 loginMessage);
         if (card != null) {
             card.setPreferredSize(new Dimension(468,
-                    card.getLayout().preferredLayoutSize(card).height));
+                    card.getLayout().preferredLayoutSize(card).height + 15));
         }
         loginMessage.getParent().revalidate();
         loginMessage.getParent().repaint();
@@ -436,6 +478,7 @@ public class OwnerApp {
         loginFooter.setForeground(theme.isDark() ? new Color(0xC6BFBA) : new Color(0x686361));
         if (loginBadge != null) loginBadge.setIcon(loginLogoForTheme());
         loginMessage.setForeground(theme.danger());
+        loginUsernameError.setForeground(theme.danger());
         updateLoginLabelColors(loginBackground);
         loginBackground.repaint();
     }
@@ -448,7 +491,7 @@ public class OwnerApp {
     private void updateLoginLabelColors(Component component) {
         if (component instanceof JLabel && component != loginTitle
                 && component != loginSubtitle && component != loginFooter
-                && component != loginMessage) {
+                && component != loginMessage && component != loginUsernameError) {
             component.setForeground(theme.isDark()
                     ? new Color(0xF5F1ED) : new Color(0x3A3534));
         }
@@ -902,6 +945,7 @@ public class OwnerApp {
             }
         });
         JScrollPane scroll = new JScrollPane(suggestions);
+        configureSlimScrollbars(scroll);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         javax.swing.JPanel card = new javax.swing.JPanel(new BorderLayout());
@@ -1764,11 +1808,11 @@ public class OwnerApp {
                     copy.setColor(getModel().isRollover()
                             ? (theme.isDark() ? new Color(0x383C45) : new Color(0xF3F0EA))
                             : (theme.isDark() ? new Color(0x252832) : Color.WHITE));
-                    copy.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                    copy.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
                     copy.setColor(theme.isDark()
                             ? new Color(0x4A4E58) : new Color(0xDDD7CC));
                     copy.setStroke(new java.awt.BasicStroke(1.0f));
-                    copy.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                    copy.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
                     copy.dispose();
                     super.paintComponent(graphics);
                 }
@@ -1780,10 +1824,10 @@ public class OwnerApp {
             actionButton.setContentAreaFilled(false);
             actionButton.setFocusPainted(false);
             actionButton.setMargin(new Insets(0, 0, 0, 0));
-            actionButton.setPreferredSize(new Dimension(34, 34));
-            actionButton.setMinimumSize(new Dimension(34, 34));
+            actionButton.setPreferredSize(new Dimension(30, 30));
+            actionButton.setMinimumSize(new Dimension(30, 30));
             actionButton.setBorder(new TowHitchCore.RoundedBorder(
-                    theme.isDark() ? new Color(0x4A4E58) : new Color(0xDDD7CC), 10));
+                    theme.isDark() ? new Color(0x4A4E58) : new Color(0xDDD7CC), 9));
             actionButton.setVisible(false);
             JPanel trailing = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
             trailing.setOpaque(false);
@@ -2441,7 +2485,6 @@ public class OwnerApp {
                 searchHighlightName = "";
                 currentPage = "Dashboard";
                 historyParentSelected = false;
-                historyExpanded = false;
                 refreshApplication();
             }
         });
@@ -2457,7 +2500,6 @@ public class OwnerApp {
                     searchHighlightName = "";
                     currentPage = "Dashboard";
                     historyParentSelected = false;
-                    historyExpanded = false;
                     refreshApplication();
                 }
             });
@@ -2475,7 +2517,6 @@ public class OwnerApp {
                         inventoryParentSelected, inventoryIcon, 0, () -> {
                             inventoryExpanded = !inventoryExpanded;
                             inventoryParentSelected = true;
-                            historyExpanded = false;
                             historyParentSelected = false;
                             buildApplication();
                         });
@@ -2512,7 +2553,6 @@ public class OwnerApp {
                         historyParentSelected, historyIcon, 0, () -> {
                             historyExpanded = !historyExpanded;
                             historyParentSelected = true;
-                            inventoryExpanded = false;
                             inventoryParentSelected = false;
                             buildApplication();
                         });
@@ -2632,12 +2672,6 @@ public class OwnerApp {
     private void navigate(String page) {
         currentPage = page;
         historyParentSelected = false;
-        if (!isHistoryPage(page)) {
-            historyExpanded = false;
-        }
-        if (!"Unfinished Goods".equals(page) && !"Finished Goods".equals(page)) {
-            inventoryExpanded = false;
-        }
         inventoryParentSelected = false;
         buildApplication();
     }
@@ -2865,7 +2899,7 @@ public class OwnerApp {
         scroll.getViewport().setOpaque(false);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         TowHitchCore.configureSmoothScroll(scroll);
-        scroll.getVerticalScrollBar().setUI(new TowHitchCore.MinimalScrollBarUI(theme));
+        configureSlimScrollbars(scroll);
         panel.add(scroll, BorderLayout.CENTER);
         return panel;
     }
@@ -2937,7 +2971,9 @@ public class OwnerApp {
         table.add(inventoryTableHeader(
                 new String[] {"Status", "Material Name", "On Hand", "Min Alert", ""},
                 UNFINISHED_COLUMNS), BorderLayout.NORTH);
-        table.add(createInventoryScroll(rows), BorderLayout.CENTER);
+        JScrollPane inventoryScroll = createInventoryScroll(rows);
+        table.add(inventoryScroll, BorderLayout.CENTER);
+        scrollToInventoryHighlight(inventoryScroll, rows);
         outer.add(table, BorderLayout.CENTER);
         page.add(outer, BorderLayout.CENTER);
         return page;
@@ -2946,11 +2982,15 @@ public class OwnerApp {
     private JPanel buildMaterialRow(TowHitchCore.InventoryItem item) {
         TowHitchCore.RoundedPanel row = new TowHitchCore.RoundedPanel(12);
         row.setName(item.itemName);
-        row.setBackground(theme.isDark() ? new Color(0x252832) : Color.WHITE);
+        boolean highlighted = isInventoryHighlight(item.itemName);
+        row.setBackground(highlighted
+                ? (theme.isDark() ? new Color(0x303A32) : new Color(0xFFF3D6))
+                : (theme.isDark() ? new Color(0x252832) : Color.WHITE));
         row.setLayout(new GridBagLayout());
         row.setBorder(BorderFactory.createCompoundBorder(
                 new TowHitchCore.RoundedBorder(theme.isDark()
-                        ? new Color(0x383C45) : new Color(0xECEAE4), 12),
+                        ? (highlighted ? new Color(0x65764E) : new Color(0x383C45))
+                        : (highlighted ? new Color(0xD6A94D) : new Color(0xECEAE4)), 12),
                 BorderFactory.createEmptyBorder(7, 10, 7, 10)));
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
 
@@ -3071,6 +3111,7 @@ public class OwnerApp {
         alignHeaderToTableViewport(finishedHeader, finishedScroll);
         finishedTable.add(finishedHeader, BorderLayout.NORTH);
         finishedTable.add(finishedScroll, BorderLayout.CENTER);
+        scrollToInventoryHighlight(finishedScroll, rows);
         outer.add(finishedTable, BorderLayout.CENTER);
         page.add(outer, BorderLayout.CENTER);
         return page;
@@ -3092,11 +3133,15 @@ public class OwnerApp {
                                     List<TowHitchCore.BOMItem> recipe) {
         TowHitchCore.RoundedPanel row = new TowHitchCore.RoundedPanel(12);
         row.setName(item.itemName);
-        row.setBackground(theme.isDark() ? new Color(0x252832) : Color.WHITE);
+        boolean highlighted = isInventoryHighlight(item.itemName);
+        row.setBackground(highlighted
+                ? (theme.isDark() ? new Color(0x303A32) : new Color(0xFFF3D6))
+                : (theme.isDark() ? new Color(0x252832) : Color.WHITE));
         row.setLayout(new BorderLayout(10, 6));
         row.setBorder(BorderFactory.createCompoundBorder(
                 new TowHitchCore.RoundedBorder(theme.isDark()
-                        ? new Color(0x383C45) : new Color(0xECEAE4), 12),
+                        ? (highlighted ? new Color(0x65764E) : new Color(0x383C45))
+                        : (highlighted ? new Color(0xD6A94D) : new Color(0xECEAE4)), 12),
                 BorderFactory.createEmptyBorder(10, 10, 10, 10)));
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 320));
 
@@ -3153,12 +3198,12 @@ public class OwnerApp {
                 g.setColor(getModel().isRollover()
                         ? (theme.isDark() ? new Color(0x383C45) : new Color(0xF3F0EA))
                         : (theme.isDark() ? new Color(0x252832) : Color.WHITE));
-                g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
                 super.paintComponent(graphics);
                 g.setColor(theme.isDark()
                         ? new Color(0x4A4E58) : new Color(0xDDD7CC));
                 g.setStroke(new java.awt.BasicStroke(1.0f));
-                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
                 g.setColor(theme.text());
                 double diameter = 2.5;
                 double centerSpacing = 4.5;
@@ -3176,9 +3221,9 @@ public class OwnerApp {
         button.setContentAreaFilled(false);
         button.setFocusPainted(false);
         button.setMargin(new Insets(0, 0, 0, 0));
-        button.setPreferredSize(new Dimension(34, 34));
-        button.setMinimumSize(new Dimension(34, 34));
-        button.setMaximumSize(new Dimension(34, 34));
+        button.setPreferredSize(new Dimension(30, 30));
+        button.setMinimumSize(new Dimension(30, 30));
+        button.setMaximumSize(new Dimension(30, 30));
         button.setBorderPainted(false);
         button.setBorder(BorderFactory.createEmptyBorder());
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -3293,9 +3338,50 @@ public class OwnerApp {
         scroll.getViewport().setOpaque(false);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         TowHitchCore.configureSmoothScroll(scroll);
-        scroll.getVerticalScrollBar().setUI(new TowHitchCore.MinimalScrollBarUI(theme));
-        scroll.getHorizontalScrollBar().setUI(new TowHitchCore.MinimalScrollBarUI(theme));
+        configureSlimScrollbars(scroll);
         return scroll;
+    }
+
+    private boolean isInventoryHighlight(String itemName) {
+        return inventoryHighlightName != null
+                && inventoryHighlightName.equalsIgnoreCase(itemName);
+    }
+
+    private void scrollToInventoryHighlight(JScrollPane scroll, JPanel rows) {
+        if (inventoryHighlightName == null || inventoryHighlightName.isEmpty()) return;
+        String itemName = inventoryHighlightName;
+        SwingUtilities.invokeLater(() -> SwingUtilities.invokeLater(() -> {
+            Component target = null;
+            for (Component component : rows.getComponents()) {
+                if (itemName.equalsIgnoreCase(component.getName())) {
+                    target = component;
+                    break;
+                }
+            }
+            if (target == null) return;
+            int extentHeight = scroll.getViewport().getExtentSize().height;
+            int maxY = Math.max(0, rows.getHeight() - extentHeight);
+            int targetY = Math.max(0, Math.min(maxY, target.getY() - 80));
+            int contextHeight = Math.min(rows.getHeight() - targetY,
+                    Math.max(extentHeight, target.getHeight() + 160));
+            rows.scrollRectToVisible(new java.awt.Rectangle(
+                    0, targetY, Math.max(1, rows.getWidth()),
+                    Math.max(1, contextHeight)));
+            scroll.getVerticalScrollBar().setValue(targetY);
+        }));
+    }
+
+    private void configureSlimScrollbars(JScrollPane scroll) {
+        JScrollBar verticalBar = scroll.getVerticalScrollBar();
+        if (verticalBar != null) {
+            verticalBar.setUI(new TowHitchCore.MinimalScrollBarUI(theme));
+            verticalBar.setPreferredSize(new Dimension(6, 0));
+        }
+        JScrollBar horizontalBar = scroll.getHorizontalScrollBar();
+        if (horizontalBar != null) {
+            horizontalBar.setUI(new TowHitchCore.MinimalScrollBarUI(theme));
+            horizontalBar.setPreferredSize(new Dimension(0, 6));
+        }
     }
 
     private TowHitchCore.RoundedButton compactButton(String text) {
@@ -3393,11 +3479,11 @@ public class OwnerApp {
                 g.setColor(getModel().isRollover()
                         ? (theme.isDark() ? new Color(0x4A4540) : new Color(0xEEE9E0))
                         : (theme.isDark() ? new Color(0x34312F) : Color.WHITE));
-                g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
                 g.setColor(theme.isDark()
                         ? new Color(0x4A4E58) : new Color(0xDDD7CC));
                 g.setStroke(new java.awt.BasicStroke(1.0f));
-                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
                 g.setColor(theme.text());
                 for (int x : new int[] {getWidth() / 2 - 6, getWidth() / 2,
                         getWidth() / 2 + 6}) {
@@ -3410,9 +3496,9 @@ public class OwnerApp {
         moreActions.setContentAreaFilled(false);
         moreActions.setBorderPainted(false);
         moreActions.setFocusPainted(false);
-        moreActions.setPreferredSize(new Dimension(34, 34));
-        moreActions.setMinimumSize(new Dimension(34, 34));
-        moreActions.setMaximumSize(new Dimension(34, 34));
+        moreActions.setPreferredSize(new Dimension(30, 30));
+        moreActions.setMinimumSize(new Dimension(30, 30));
+        moreActions.setMaximumSize(new Dimension(30, 30));
         moreActions.setBorder(BorderFactory.createEmptyBorder());
         moreActions.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
         moreActions.addActionListener(event -> showStockRequestActions(moreActions));
@@ -3739,10 +3825,17 @@ public class OwnerApp {
     }
 
     private void approveStockRequest(TowHitchCore.StockRequest request) {
-        JDialog dialog = createThemedDialog("Approve Stock Request", 420, 250);
+        TowHitchCore.InventoryItem currentStock;
+        try {
+            currentStock = findInventoryMaterial(request.materialName);
+        } catch (IOException e) {
+            showLoadError("inventory", e);
+            return;
+        }
+        JDialog dialog = createThemedDialog("Approve Stock Request", 460, 340);
         JLabel detail = new JLabel("<html>Approve up to <b>" + request.quantity
-                + " " + request.materialName + "</b> requested by "
-                + request.requestedBy + ".</html>");
+                + " " + escapeHtml(request.materialName) + "</b> requested by "
+                + escapeHtml(request.requestedBy) + ".</html>");
         detail.setForeground(theme.text());
         detail.setHorizontalAlignment(SwingConstants.CENTER);
         detail.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -3750,6 +3843,53 @@ public class OwnerApp {
                 new TowHitchCore.RoundedBorder.QuantityStepper(
                         request.quantity, 1, request.quantity, theme);
         approvalQuantity.setPreferredWidth(140);
+        JLabel stockSummary = new JLabel();
+        stockSummary.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        stockSummary.setForeground(new Color(0x4B4640));
+        stockSummary.setHorizontalAlignment(SwingConstants.LEFT);
+        stockSummary.setAlignmentX(Component.LEFT_ALIGNMENT);
+        Runnable updateStockSummary = () -> {
+            int amount = request.quantity;
+            try {
+                amount = approvalQuantity.getValue();
+            } catch (IllegalArgumentException ignored) {
+            }
+            if (currentStock == null) {
+                stockSummary.setText("<html>"
+                        + "Current On Hand: Not found in inventory<br>"
+                        + "Requested Quantity: +" + amount + " units<br>"
+                        + "Stock After Approval: unavailable</html>");
+            } else {
+                long after = (long) currentStock.quantity + amount;
+                stockSummary.setText("<html>"
+                        + "Current On Hand: " + currentStock.quantity + " units ("
+                        + stockStatus(currentStock) + ")<br>"
+                        + "Requested Quantity: +" + amount + " units<br>"
+                        + "Stock After Approval: " + after + " units</html>");
+            }
+        };
+        updateStockSummary.run();
+        approvalQuantity.getTextField().getDocument().addDocumentListener(
+                new javax.swing.event.DocumentListener() {
+                    @Override public void insertUpdate(javax.swing.event.DocumentEvent event) {
+                        updateStockSummary.run();
+                    }
+                    @Override public void removeUpdate(javax.swing.event.DocumentEvent event) {
+                        updateStockSummary.run();
+                    }
+                    @Override public void changedUpdate(javax.swing.event.DocumentEvent event) {
+                        updateStockSummary.run();
+                    }
+                });
+        TowHitchCore.RoundedPanel stockSummaryBox = new TowHitchCore.RoundedPanel(12);
+        stockSummaryBox.setBackground(new Color(0xF4F0E8));
+        stockSummaryBox.setBorder(BorderFactory.createCompoundBorder(
+                new TowHitchCore.RoundedBorder(new Color(0xDDD7CC), 12),
+                BorderFactory.createEmptyBorder(12, 16, 12, 16)));
+        stockSummaryBox.setLayout(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        stockSummaryBox.add(stockSummary);
+        stockSummaryBox.setMaximumSize(stockSummaryBox.getPreferredSize());
+        stockSummaryBox.setAlignmentX(Component.CENTER_ALIGNMENT);
         JPanel quantityRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
         quantityRow.setOpaque(false);
         JLabel quantityLabel = new JLabel("Quantity");
@@ -3759,10 +3899,12 @@ public class OwnerApp {
         quantityRow.add(approvalQuantity);
         JPanel content = (JPanel) dialog.getContentPane();
         content.add(detail);
+        content.add(Box.createVerticalStrut(10));
+        content.add(stockSummaryBox);
         content.add(Box.createVerticalStrut(12));
         quantityRow.setAlignmentX(Component.CENTER_ALIGNMENT);
         content.add(quantityRow);
-        content.add(Box.createVerticalStrut(20));
+        content.add(Box.createVerticalStrut(12));
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
         TowHitchCore.RoundedButton cancel = new TowHitchCore.RoundedButton(
@@ -3790,11 +3932,13 @@ public class OwnerApp {
 
     private void approveSelectedStockRequests() {
         Map<String, Integer> approvals = new LinkedHashMap<>();
+        List<TowHitchCore.StockRequest> selectedRequests = new ArrayList<>();
         try {
             for (TowHitchCore.StockRequest request : TowHitchCore.loadStockRequests()) {
                 if (selectedStockRequestIds.contains(request.requestId)
                         && "PENDING".equals(request.status)) {
                     approvals.put(request.requestId, request.quantity);
+                    selectedRequests.add(request);
                 }
             }
         } catch (IOException e) {
@@ -3807,11 +3951,142 @@ public class OwnerApp {
                     "Select at least one pending request.", "OK");
             return;
         }
-        if (showBulkConfirmation("Approve Selected Stock Requests",
-                "Approve the full quantity for " + approvals.size() + " selected request(s)?",
-                "Confirm")) {
+        if (showStockRequestConfirmation("Approve Selected Stock Requests",
+                "Approve the full quantity for the selected request(s)?",
+                selectedRequests, approvals, true)) {
             approveStockRequests(approvals);
         }
+    }
+
+    private TowHitchCore.InventoryItem findInventoryMaterial(String materialName)
+            throws IOException {
+        for (TowHitchCore.InventoryItem item : TowHitchCore.loadInventory()) {
+            if (("U".equals(item.type) || "R".equals(item.type))
+                    && item.itemName.equalsIgnoreCase(materialName)) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    private String stockStatus(TowHitchCore.InventoryItem item) {
+        if (item == null) {
+            return "NOT FOUND";
+        }
+        if (item.quantity <= 0) {
+            return "OUT OF STOCK";
+        }
+        return item.quantity <= item.minAlert ? "LOW STOCK" : "IN STOCK";
+    }
+
+    private boolean showStockRequestConfirmation(String title, String prompt,
+            List<TowHitchCore.StockRequest> requests, Map<String, Integer> quantities,
+            boolean approving) {
+        if (requests.isEmpty()) {
+            return false;
+        }
+        final List<TowHitchCore.InventoryItem> inventory;
+        try {
+            inventory = TowHitchCore.loadInventory();
+        } catch (IOException e) {
+            showLoadError("inventory", e);
+            return false;
+        }
+
+        JPanel summary = new JPanel();
+        summary.setOpaque(false);
+        summary.setLayout(new BoxLayout(summary, BoxLayout.Y_AXIS));
+        for (TowHitchCore.StockRequest request : requests) {
+            TowHitchCore.InventoryItem item = null;
+            for (TowHitchCore.InventoryItem candidate : inventory) {
+                if (("U".equals(candidate.type) || "R".equals(candidate.type))
+                        && candidate.itemName.equalsIgnoreCase(request.materialName)) {
+                    item = candidate;
+                    break;
+                }
+            }
+            int amount = quantities.getOrDefault(request.requestId, request.quantity);
+            String onHand = item == null ? "Not found in inventory"
+                    : item.quantity + " units (" + stockStatus(item) + ")";
+            String detail = "Material: " + escapeHtml(request.materialName)
+                    + "<br>Current On Hand: " + escapeHtml(onHand)
+                    + "<br>Requested Quantity: +" + amount + " units";
+            if (approving) {
+                detail += item == null
+                        ? "<br>Stock After Approval: unavailable"
+                        : "<br>Stock After Approval: "
+                                + ((long) item.quantity + amount) + " units";
+            }
+            JLabel row = new JLabel("<html>" + detail + "</html>");
+            row.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            row.setForeground(new Color(0x3D3934));
+            row.setBorder(BorderFactory.createEmptyBorder(5, 0, 5, 0));
+            row.setHorizontalAlignment(SwingConstants.LEFT);
+            row.setAlignmentX(Component.LEFT_ALIGNMENT);
+            summary.add(row);
+        }
+
+        int summaryContentWidth = 0;
+        for (Component row : summary.getComponents()) {
+            summaryContentWidth = Math.max(summaryContentWidth,
+                    row.getPreferredSize().width);
+        }
+        int summaryWidth = Math.min(470, Math.max(260, summaryContentWidth + 32));
+        int summaryHeight = Math.min(230, Math.max(72, requests.size() * 66));
+        JScrollPane summaryScroll = new JScrollPane(summary);
+        configureSlimScrollbars(summaryScroll);
+        summaryScroll.setPreferredSize(new Dimension(summaryWidth, summaryHeight));
+        summaryScroll.setBorder(BorderFactory.createEmptyBorder());
+        summaryScroll.setOpaque(false);
+        summaryScroll.getViewport().setOpaque(false);
+        TowHitchCore.RoundedPanel summaryCard = new TowHitchCore.RoundedPanel(12);
+        summaryCard.setBackground(new Color(0xF4F0E8));
+        summaryCard.setBorder(BorderFactory.createCompoundBorder(
+                new TowHitchCore.RoundedBorder(new Color(0xDDD7CC), 12),
+                BorderFactory.createEmptyBorder(12, 16, 12, 16)));
+        summaryCard.setLayout(new BorderLayout());
+        summaryCard.add(summaryScroll, BorderLayout.CENTER);
+        summaryCard.setMaximumSize(summaryCard.getPreferredSize());
+        summaryCard.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JDialog dialog = reportDialog(title, 540, 190 + summaryHeight);
+        JPanel content = reportContent();
+        content.add(reportHeading(dialog, title), BorderLayout.NORTH);
+        JPanel center = new JPanel();
+        center.setOpaque(false);
+        center.setLayout(new BoxLayout(center, BoxLayout.Y_AXIS));
+        JLabel promptLabel = new JLabel("<html><div style='width:480px'>"
+                + escapeHtml(prompt) + "</div></html>");
+        promptLabel.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        promptLabel.setForeground(new Color(0x4B4640));
+        promptLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        center.add(promptLabel);
+        center.add(Box.createVerticalStrut(10));
+        center.add(summaryCard);
+        content.add(center, BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        TowHitchCore.RoundedButton cancel = reportSecondaryButton("Cancel");
+        TowHitchCore.RoundedButton confirm = reportPrimaryButton(
+                approving ? "Approve" : "Reject");
+        boolean[] confirmed = {false};
+        cancel.addActionListener(event -> dialog.dispose());
+        confirm.addActionListener(event -> {
+            confirmed[0] = true;
+            dialog.dispose();
+        });
+        actions.add(cancel);
+        actions.add(confirm);
+        content.add(actions, BorderLayout.SOUTH);
+        dialog.setContentPane(content);
+        dialog.getRootPane().setDefaultButton(confirm);
+        showReportDialog(dialog);
+        return confirmed[0];
+    }
+
+    private String escapeHtml(String value) {
+        return value.replace("&", "&amp;").replace("<", "&lt;")
+                .replace(">", "&gt;").replace("\"", "&quot;");
     }
 
     private void approveStockRequests(Map<String, Integer> approvals) {
@@ -3882,11 +4157,26 @@ public class OwnerApp {
                     "Select at least one pending request.", "OK");
             return;
         }
-        if (!showBulkConfirmation(
-                "Reject Selected Stock Requests",
-                "Reject " + ids.size() + " selected request(s)?", "Confirm")) return;
         try {
             List<TowHitchCore.StockRequest> requests = TowHitchCore.loadStockRequests();
+            List<TowHitchCore.StockRequest> selectedRequests = new ArrayList<>();
+            Map<String, Integer> requestedQuantities = new LinkedHashMap<>();
+            for (TowHitchCore.StockRequest request : requests) {
+                if (ids.contains(request.requestId) && "PENDING".equals(request.status)) {
+                    selectedRequests.add(request);
+                    requestedQuantities.put(request.requestId, request.quantity);
+                }
+            }
+            if (selectedRequests.isEmpty()) {
+                showBulkActionDialog("Reject Selected",
+                        "The selected requests are no longer pending.", "OK");
+                return;
+            }
+            if (!showStockRequestConfirmation("Reject Selected Stock Requests",
+                    "Reject the selected request(s)?", selectedRequests,
+                    requestedQuantities, false)) {
+                return;
+            }
             List<String> history = new ArrayList<>();
             for (TowHitchCore.StockRequest request : requests) {
                 if (ids.contains(request.requestId) && "PENDING".equals(request.status)) {
@@ -3909,10 +4199,9 @@ public class OwnerApp {
     }
 
     private void rejectStockRequest(TowHitchCore.StockRequest request) {
-        if (!TowHitchCore.showModernConfirmDialog(frame,
-                "Reject Stock Request", "Reject this restock request for "
-                        + request.quantity + " " + request.materialName + "?",
-                "Reject", true)) {
+        if (!showStockRequestConfirmation("Reject Stock Request",
+                "Reject this restock request?", java.util.Collections.singletonList(request),
+                java.util.Collections.singletonMap(request.requestId, request.quantity), false)) {
             return;
         }
         try {
@@ -4206,7 +4495,8 @@ public class OwnerApp {
             actions.add(accept);
             actions.add(cancel);
         } else if ("APPROVED".equals(account.status)) {
-            TowHitchCore.MoreOptionsButton more = new TowHitchCore.MoreOptionsButton(theme);
+            JButton more = inventoryMoreOptionsButton();
+            more.setVisible(true);
             more.addActionListener(event -> showCrewAccountActions(more, account));
             actions.add(more);
         } else {
@@ -4748,7 +5038,8 @@ public class OwnerApp {
         JPanel pageHeader = new JPanel(new BorderLayout(8, 0));
         pageHeader.setOpaque(false);
         pageHeader.add(titleBlock, BorderLayout.CENTER);
-        TowHitchCore.MoreOptionsButton menuButton = new TowHitchCore.MoreOptionsButton(theme);
+        JButton menuButton = inventoryMoreOptionsButton();
+        menuButton.setVisible(true);
         menuButton.addActionListener(event -> showTrashActions(menuButton));
         pageHeader.add(menuButton, BorderLayout.EAST);
         page.add(pageHeader, BorderLayout.NORTH);
@@ -5069,6 +5360,11 @@ public class OwnerApp {
 
     private List<HistoryLogRecord> readHistoryRecords() {
         List<HistoryLogRecord> records = new ArrayList<>();
+        try {
+            TowHitchCore.backfillMaterialConsumptionUsedFor();
+        } catch (IOException e) {
+            showLoadError("material consumption history", e);
+        }
         Path historyFile = Paths.get("history_logs.txt").toAbsolutePath();
         if (!Files.isRegularFile(historyFile)) {
             return records;
@@ -5364,9 +5660,10 @@ public class OwnerApp {
         return action;
     }
 
-    private TowHitchCore.MoreOptionsButton historyOverflowButton(
+    private JButton historyOverflowButton(
             Runnable toggleFilter, Runnable export) {
-        TowHitchCore.MoreOptionsButton button = new TowHitchCore.MoreOptionsButton(theme);
+        JButton button = inventoryMoreOptionsButton();
+        button.setVisible(true);
         button.addActionListener(event -> {
             JPopupMenu popup = modernOverflowPopup();
             JMenuItem filter = modernMenuItem("Filter Logs");
@@ -5443,6 +5740,21 @@ public class OwnerApp {
                 return new BasicComboPopup(comboBox) {
                     private static final long serialVersionUID = 1L;
                     @Override
+                    protected JScrollPane createScroller() {
+                        JScrollPane popupScroller = super.createScroller();
+                        JScrollBar verticalBar = popupScroller.getVerticalScrollBar();
+                        if (verticalBar != null) {
+                            verticalBar.setUI(new TowHitchCore.MinimalScrollBarUI(theme));
+                            verticalBar.setPreferredSize(new Dimension(6, 0));
+                        }
+                        JScrollBar horizontalBar = popupScroller.getHorizontalScrollBar();
+                        if (horizontalBar != null) {
+                            horizontalBar.setUI(new TowHitchCore.MinimalScrollBarUI(theme));
+                            horizontalBar.setPreferredSize(new Dimension(0, 6));
+                        }
+                        return popupScroller;
+                    }
+                    @Override
                     protected void configurePopup() {
                         super.configurePopup();
                         setOpaque(false);
@@ -5452,6 +5764,7 @@ public class OwnerApp {
                         scroller.setBorder(BorderFactory.createEmptyBorder());
                         scroller.getViewport().setOpaque(false);
                         scroller.getViewport().setBackground(card);
+                        configureSlimScrollbars(scroller);
                     }
                     @Override
                     protected void configureList() {
@@ -5540,7 +5853,8 @@ public class OwnerApp {
 
     private TowHitchCore.RoundedButton filterResetButton() {
         TowHitchCore.RoundedButton button = new TowHitchCore.RoundedButton(
-                "Reset", new Color(0xFEF3C7), new Color(0x92400E), 16, theme);
+                "Reset", theme.isDark() ? new Color(0x2C2824) : Color.WHITE,
+                theme.isDark() ? new Color(0xEAE6DF) : new Color(0x2A2723), 16, theme);
         button.setFont(new Font("SansSerif", Font.BOLD, 11));
         button.setPreferredSize(new Dimension(76, 32));
         button.setBorderPainted(false);
@@ -5555,18 +5869,18 @@ public class OwnerApp {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                         RenderingHints.VALUE_ANTIALIAS_ON);
                 boolean dark = theme.isDark();
-                Color fill = dark ? new Color(0x4A351D) : new Color(0xFEF3C7);
+                Color fill = dark ? new Color(0x2C2824) : Color.WHITE;
                 if (button.getModel().isRollover()) {
-                    fill = dark ? new Color(0x75501F) : new Color(0xFDE68A);
+                    fill = dark ? new Color(0x38342F) : new Color(0xEFECE6);
                 }
                 g.setColor(fill);
                 g.fillRoundRect(0, 0, button.getWidth() - 1,
                         button.getHeight() - 1, 16, 16);
-                g.setColor(dark ? new Color(0xD97706) : new Color(0xF59E0B));
+                g.setColor(dark ? new Color(0x4A453E) : new Color(0xC4BDB0));
                 g.drawRoundRect(0, 0, button.getWidth() - 1,
                         button.getHeight() - 1, 16, 16);
                 g.setFont(button.getFont());
-                g.setColor(dark ? new Color(0xFDE68A) : new Color(0x92400E));
+                g.setColor(dark ? new Color(0xEAE6DF) : new Color(0x2A2723));
                 FontMetrics metrics = g.getFontMetrics();
                 g.drawString(button.getText(),
                         (button.getWidth() - metrics.stringWidth(button.getText())) / 2,
@@ -5914,6 +6228,7 @@ public class OwnerApp {
         preview.setBorder(BorderFactory.createEmptyBorder(18, 18, 18, 18));
         preview.setLineWrap(false);
         JScrollPane paper = new JScrollPane(preview);
+        configureSlimScrollbars(paper);
         paper.setBorder(BorderFactory.createLineBorder(new Color(0xDDD7CC)));
         paper.getViewport().setBackground(Color.WHITE);
         JDialog dialog = reportDialog("Print Preview", 790, 610);
@@ -6784,11 +7099,12 @@ public class OwnerApp {
                             "Add " + newName + " to Unfinished Goods?", "Add", false)) {
                         return;
                     }
-                    inventory.add(new TowHitchCore.InventoryItem(
+                    inventory.add(0, new TowHitchCore.InventoryItem(
                             "R", newName, parsedQuantity, parsedMin));
                     TowHitchCore.saveInventory(inventory);
                     TowHitchCore.appendHistory("Added material: " + newName
                             + " (Qty: " + parsedQuantity + ", Min Alert: " + parsedMin + ")");
+                    inventoryHighlightName = newName;
                 } else {
                     renameAndReplaceMaterial(inventory, existing, newName, parsedQuantity, parsedMin);
                 }
@@ -7233,8 +7549,7 @@ public class OwnerApp {
                 ? new Color(0x1C1F26) : new Color(0xFAF8F4));
         recipeScroll.setBorder(BorderFactory.createEmptyBorder());
         recipeScroll.setViewportBorder(null);
-        recipeScroll.getVerticalScrollBar().setUI(
-                new TowHitchCore.MinimalScrollBarUI(theme));
+        configureSlimScrollbars(recipeScroll);
         recipeScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
         form.add(recipeScroll);
         TowHitchCore.RoundedButton addIngredient = new TowHitchCore.RoundedButton(
@@ -7326,12 +7641,12 @@ public class OwnerApp {
                         }
                     }
                     if (!materialExists) {
-                        inventory.add(new TowHitchCore.InventoryItem(
+                        inventory.add(0, new TowHitchCore.InventoryItem(
                                 "R", component.materialName, 0, TowHitchCore.DEFAULT_MIN_ALERT));
                     }
                 }
                 if (existing == null) {
-                    inventory.add(new TowHitchCore.InventoryItem(
+                    inventory.add(0, new TowHitchCore.InventoryItem(
                             "F", newName, 0, 3, parsedPrice));
                     Map<String, List<TowHitchCore.BOMItem>> updatedBom =
                             TowHitchCore.loadBOM();
@@ -7339,6 +7654,7 @@ public class OwnerApp {
                     TowHitchCore.saveInventory(inventory);
                     TowHitchCore.saveBOM(updatedBom);
                     TowHitchCore.appendHistory("Added product: " + newName);
+                    inventoryHighlightName = newName;
                 } else {
                     List<TowHitchCore.InventoryItem> updated = new ArrayList<>();
                     for (TowHitchCore.InventoryItem item : inventory) {
@@ -7602,8 +7918,63 @@ public class OwnerApp {
         }
         String rowQuery = searchRowQuery(normalized, page);
         navigate(page);
-        SwingUtilities.invokeLater(() -> TowHitchCore.scrollAndPulseSearchResult(
-                frame.getContentPane(), rowQuery, theme));
+        SwingUtilities.invokeLater(() -> {
+            TowHitchCore.scrollAndPulseSearchResult(
+                    frame.getContentPane(), rowQuery, theme);
+            SwingUtilities.invokeLater(() -> scrollGlobalSearchMatch(
+                    frame.getContentPane(), rowQuery));
+        });
+    }
+
+    private boolean scrollGlobalSearchMatch(Component component, String query) {
+        if (component == null || !component.isVisible()) return false;
+        if (component instanceof JScrollPane) {
+            JScrollPane scroll = (JScrollPane) component;
+            Component view = scroll.getViewport().getView();
+            if (view instanceof JComponent && view instanceof Container) {
+                for (Component row : ((Container) view).getComponents()) {
+                    if (!(row instanceof JComponent) || !row.isVisible()
+                            || !containsGlobalSearchText(row, query)) continue;
+                    JViewport viewport = scroll.getViewport();
+                    java.awt.Rectangle bounds = SwingUtilities.convertRectangle(
+                            row.getParent(), row.getBounds(), view);
+                    int maxY = Math.max(0, view.getHeight()
+                            - viewport.getExtentSize().height);
+                    int y = Math.max(0, Math.min(maxY, bounds.y - 80));
+                    int height = Math.max(viewport.getExtentSize().height,
+                            bounds.height + 160);
+                    height = Math.max(1, Math.min(height, view.getHeight() - y));
+                    ((JComponent) view).scrollRectToVisible(new java.awt.Rectangle(
+                            0, y, Math.max(1, viewport.getExtentSize().width), height));
+                    return true;
+                }
+            }
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                if (scrollGlobalSearchMatch(child, query)) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean containsGlobalSearchText(Component component, String query) {
+        if (!component.isVisible()) return false;
+        if (component instanceof JLabel) {
+            String text = ((JLabel) component).getText();
+            if (text != null && text.toLowerCase(Locale.ROOT)
+                    .contains(query.toLowerCase(Locale.ROOT))) return true;
+        } else if (component instanceof JTextField) {
+            String text = ((JTextField) component).getText();
+            if (text != null && text.toLowerCase(Locale.ROOT)
+                    .contains(query.toLowerCase(Locale.ROOT))) return true;
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                if (containsGlobalSearchText(child, query)) return true;
+            }
+        }
+        return false;
     }
 
     private String searchRowQuery(String query, String page) {
