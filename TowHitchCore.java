@@ -4,13 +4,20 @@ import java.awt.BorderLayout;
 import java.awt.Container;
 import java.awt.AWTEvent;
 import java.awt.Dimension;
+import java.awt.AlphaComposite;
+import java.awt.BasicStroke;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.Insets;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.Shape;
 import java.awt.Toolkit;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -20,6 +27,8 @@ import java.awt.event.AWTEventListener;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.FocusEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowFocusListener;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -51,19 +60,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import java.awt.CardLayout;
 import javax.swing.border.CompoundBorder;
 import javax.swing.border.AbstractBorder;
 import javax.swing.border.Border;
 import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
@@ -89,9 +99,12 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.plaf.basic.BasicComboBoxUI;
 import javax.swing.plaf.basic.BasicScrollBarUI;
 
 public final class TowHitchCore {
+    private static final CopyOnWriteArrayList<Runnable> stockRequestListeners =
+            new CopyOnWriteArrayList<>();
     public static final Font BODY_FONT = new Font("SansSerif", Font.PLAIN, 14);
     public static final Font FONT_BODY = new Font("SansSerif", Font.PLAIN, 13);
     private static final DateTimeFormatter SMART_DATE_CURRENT =
@@ -101,10 +114,13 @@ public final class TowHitchCore {
 
     public static final Path USERS_FILE = Paths.get("users.txt");
     public static final Path STAFF_ACCOUNTS_FILE = Paths.get("staff_accounts.txt");
+    public static final Path REMEMBERED_LOGIN_FILE = Paths.get("remembered_logins.txt");
     public static final Path INVENTORY_FILE = Paths.get("inventory_data.txt");
     public static final Path TRASH_FILE = Paths.get("trash_bin.txt");
     public static final Path INVENTORY_ALERTS_FILE = Paths.get("inventory_alerts.txt");
     public static final Path NOTIFICATION_READS_FILE = Paths.get("notification_reads.txt");
+    public static final Path NOTIFICATION_DELETIONS_FILE =
+            Paths.get("notification_deletions.txt");
     public static final int DEFAULT_MIN_ALERT = 5;
     private static final String[] DEFAULT_RAW_MATERIALS = {
             "Mild steel plates", "Square steel tubing", "Steel flat bars", "Steel rods",
@@ -118,6 +134,18 @@ public final class TowHitchCore {
     private static AnchoredPopover activeAnchoredPopover;
     private static boolean globalMouseHandlingInstalled;
 
+    public static boolean isPendingCustomerOrderStatus(String status) {
+        if (status == null) return false;
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        return "PENDING".equals(normalized)
+                || normalized.matches("[1-9][0-9]* PENDING");
+    }
+
+    public static boolean isActiveCustomerOrderStatus(String status) {
+        return "READY".equalsIgnoreCase(status == null ? "" : status.trim())
+                || isPendingCustomerOrderStatus(status);
+    }
+
     static {
         applyToolTipTheme(false);
         try {
@@ -128,6 +156,7 @@ public final class TowHitchCore {
             ensureDefaultCatalogData();
             ensureTrashFile();
             loadTrash();
+            syncCustomerOrderReadiness();
         } catch (IOException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -564,13 +593,91 @@ public final class TowHitchCore {
         JPanel group = new JPanel();
         group.setOpaque(false);
         group.setLayout(new BoxLayout(group, BoxLayout.Y_AXIS));
-        group.add(field);
+        group.add(passwordFieldWithEye(field));
         group.add(error);
         group.setPreferredSize(new Dimension(336, 51));
         group.setMaximumSize(new Dimension(Integer.MAX_VALUE, 51));
         group.setAlignmentX(Component.LEFT_ALIGNMENT);
         parent.add(group);
         parent.add(javax.swing.Box.createVerticalStrut(5));
+    }
+
+    private static JPanel passwordFieldWithEye(JPasswordField field) {
+        return new JPanel(null) {
+            private static final long serialVersionUID = 1L;
+            private final JButton eye;
+
+            {
+                setOpaque(false);
+                field.setBorder(BorderFactory.createCompoundBorder(field.getBorder(),
+                        BorderFactory.createEmptyBorder(0, 0, 0, 34)));
+                field.setEchoChar('\u2022');
+                eye = new JButton() {
+                    private static final long serialVersionUID = 1L;
+
+                    {
+                        setPreferredSize(new Dimension(28, 28));
+                        setMinimumSize(new Dimension(28, 28));
+                        setMaximumSize(new Dimension(28, 28));
+                        setToolTipText("Show password");
+                        setFocusable(false);
+                        setOpaque(false);
+                        setContentAreaFilled(false);
+                        setBorderPainted(false);
+                        setFocusPainted(false);
+                        setRolloverEnabled(true);
+                        addActionListener(event -> {
+                            boolean visible = field.getEchoChar() != 0;
+                            field.setEchoChar(visible ? (char) 0 : '\u2022');
+                            setToolTipText(visible ? "Hide password" : "Show password");
+                            field.repaint();
+                            repaint();
+                        });
+                    }
+
+                    @Override
+                    protected void paintComponent(Graphics graphics) {
+                        Graphics2D g = (Graphics2D) graphics.create();
+                        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                                RenderingHints.VALUE_ANTIALIAS_ON);
+                        g.setColor(getModel().isRollover()
+                                ? new Color(0x1C1B19) : new Color(0x78726A));
+                        g.setStroke(new BasicStroke(1.5f,
+                                BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                        java.awt.geom.Path2D eyeShape = new java.awt.geom.Path2D.Double();
+                        eyeShape.moveTo(3, 14);
+                        eyeShape.curveTo(7, 7, 21, 7, 25, 14);
+                        eyeShape.curveTo(21, 21, 7, 21, 3, 14);
+                        g.draw(eyeShape);
+                        if (field.getEchoChar() == 0) {
+                            g.drawLine(5, 23, 23, 5);
+                        } else {
+                            g.drawOval(11, 10, 6, 8);
+                        }
+                        g.dispose();
+                    }
+                };
+                add(field);
+                add(eye);
+            }
+
+            @Override
+            public void doLayout() {
+                field.setBounds(0, 0, getWidth(), getHeight());
+                eye.setBounds(Math.max(0, getWidth() - 31),
+                        Math.max(0, (getHeight() - 28) / 2), 28, 28);
+            }
+
+            @Override public Dimension getPreferredSize() {
+                return field.getPreferredSize();
+            }
+            @Override public Dimension getMinimumSize() {
+                return field.getMinimumSize();
+            }
+            @Override public Dimension getMaximumSize() {
+                return field.getMaximumSize();
+            }
+        };
     }
 
     public static void selectAllOnFocus(JTextField field) {
@@ -591,79 +698,152 @@ public final class TowHitchCore {
     }
 
     public static ImageIcon loadTintedIcon(String baseName, int size, Color tintColor) {
-                if (baseName == null || baseName.trim().isEmpty()) {
-                    throw new IllegalArgumentException("Icon base name must not be empty.");
-                }
-                if (size <= 0) {
-                    throw new IllegalArgumentException("Icon size must be greater than zero.");
-                }
-                String stem = baseName.trim();
-                String lowerName = stem.toLowerCase(Locale.ROOT);
-                for (String extension : new String[] {".png", ".jpg", ".jpeg", ".webp"}) {
-                    if (lowerName.endsWith(extension)) {
-                        stem = stem.substring(0, stem.length() - extension.length());
-                        break;
-                    }
-                }
-                Path workingDirectory = Paths.get("").toAbsolutePath();
-                List<Path> candidates = new ArrayList<>();
-                for (String extension : new String[] {".png", ".jpg", ".jpeg", ".webp"}) {
-                    candidates.add(workingDirectory.resolve(stem + extension));
-                }
-                candidates.add(workingDirectory.resolve(stem));
-
-                BufferedImage source = null;
-                for (Path candidate : candidates) {
-                    if (!Files.isRegularFile(candidate)) {
-                        continue;
-                    }
-                    try {
-                        source = ImageIO.read(candidate.toFile());
-                    } catch (IOException e) {
-                        System.err.println("Unable to decode UI icon " + candidate + ": "
-                                + e.getMessage());
-                    }
-                    if (source != null) {
-                        break;
-                    }
-                    System.err.println("Unsupported or invalid UI icon: " + candidate);
-                }
-
-                BufferedImage tinted = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-                if (source == null) {
-                    System.err.println("Unable to load UI icon " + baseName
-                            + "; using its vector fallback.");
-                    Graphics2D graphics = tinted.createGraphics();
-                    graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                            RenderingHints.VALUE_ANTIALIAS_ON);
-                    graphics.setColor(Color.WHITE);
-                    paintFallbackIcon(graphics, stem.toLowerCase(Locale.ROOT), size);
-                    graphics.dispose();
-                    applyIconTint(tinted, tintColor, false);
-                    return new ImageIcon(tinted);
-                }
-
-                Image scaled = source.getScaledInstance(size, size, Image.SCALE_SMOOTH);
-                ImageIcon scaledIcon = new ImageIcon(scaled);
-                BufferedImage scaledPixels = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-                Graphics2D graphics = scaledPixels.createGraphics();
-                graphics.drawImage(scaledIcon.getImage(), 0, 0, null);
-                graphics.dispose();
-                applyIconTint(scaledPixels, tintColor, !hasTransparency(source));
-                tinted = scaledPixels;
-                return new ImageIcon(tinted);
+        if (baseName == null || baseName.trim().isEmpty()) {
+            throw new IllegalArgumentException("Icon base name must not be empty.");
+        }
+        if (size <= 0) {
+            throw new IllegalArgumentException("Icon size must be greater than zero.");
+        }
+        String stem = baseName.trim();
+        String lowerName = stem.toLowerCase(Locale.ROOT);
+        String[] extensions = {".png", ".jpg", ".jpeg", ".webp"};
+        for (String extension : extensions) {
+            if (lowerName.endsWith(extension)) {
+                stem = stem.substring(0, stem.length() - extension.length());
+                break;
             }
+        }
 
-            private static boolean hasTransparency(BufferedImage image) {
-                for (int y = 0; y < image.getHeight(); y++) {
-                    for (int x = 0; x < image.getWidth(); x++) {
-                        if ((image.getRGB(x, y) >>> 24) < 255) {
-                            return true;
-                        }
-                    }
+        BufferedImage source = loadIconImage(stem, extensions);
+        BufferedImage tinted = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        if (source == null) {
+            System.err.println("Unable to load UI icon " + baseName
+                    + "; using its vector fallback.");
+            Graphics2D graphics = tinted.createGraphics();
+            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+            graphics.setColor(Color.WHITE);
+            paintFallbackIcon(graphics, stem.toLowerCase(Locale.ROOT), size);
+            graphics.dispose();
+            applyIconTint(tinted, tintColor, false);
+            return new ImageIcon(tinted);
+        }
+
+        BufferedImage tintedSource = new BufferedImage(
+                source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D sourceGraphics = tintedSource.createGraphics();
+        sourceGraphics.drawImage(source, 0, 0, null);
+        sourceGraphics.dispose();
+        applyIconTint(tintedSource, tintColor, true);
+
+        Graphics2D graphics = tinted.createGraphics();
+        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+        graphics.drawImage(tintedSource, 0, 0, size, size, null);
+        graphics.dispose();
+        return new ImageIcon(tinted);
+    }
+
+    private static BufferedImage loadIconImage(String stem, String[] extensions) {
+        Path workspace = Paths.get("").toAbsolutePath();
+        Path[] directories = {workspace, workspace.resolve("icons")};
+        for (Path directory : directories) {
+            for (String extension : extensions) {
+                BufferedImage image = readIconFile(
+                        findCaseInsensitiveFile(directory, stem + extension));
+                if (image != null) {
+                    return image;
                 }
-                return false;
             }
+            BufferedImage image = readIconFile(findCaseInsensitiveFile(directory, stem));
+            if (image != null) {
+                return image;
+            }
+        }
+
+        String[] resourceDirectories = {"", "icons/"};
+        ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
+        ClassLoader classLoader = TowHitchCore.class.getClassLoader();
+        for (String resourceDirectory : resourceDirectories) {
+            for (String extension : extensions) {
+                String resourceName = resourceDirectory + stem + extension;
+                BufferedImage image = readClasspathIcon(contextLoader, resourceName);
+                if (image == null && classLoader != contextLoader) {
+                    image = readClasspathIcon(classLoader, resourceName);
+                }
+                if (image != null) {
+                    return image;
+                }
+            }
+            String resourceName = resourceDirectory + stem;
+            BufferedImage image = readClasspathIcon(contextLoader, resourceName);
+            if (image == null && classLoader != contextLoader) {
+                image = readClasspathIcon(classLoader, resourceName);
+            }
+            if (image != null) {
+                return image;
+            }
+        }
+        return null;
+    }
+
+    private static Path findCaseInsensitiveFile(Path directory, String fileName) {
+        if (!Files.isDirectory(directory)) {
+            return null;
+        }
+        try (java.nio.file.DirectoryStream<Path> entries =
+                     Files.newDirectoryStream(directory)) {
+            for (Path entry : entries) {
+                if (Files.isRegularFile(entry)
+                        && entry.getFileName().toString().equalsIgnoreCase(fileName)) {
+                    return entry;
+                }
+            }
+        } catch (IOException e) {
+            System.err.println("Unable to search UI icon directory " + directory + ": "
+                    + e.getMessage());
+        }
+        return null;
+    }
+
+    private static BufferedImage readIconFile(Path file) {
+        if (file == null) {
+            return null;
+        }
+        try {
+            BufferedImage image = ImageIO.read(file.toFile());
+            if (image == null) {
+                System.err.println("Unsupported or invalid UI icon: " + file);
+            }
+            return image;
+        } catch (IOException e) {
+            System.err.println("Unable to decode UI icon " + file + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static BufferedImage readClasspathIcon(ClassLoader loader, String resourceName) {
+        if (loader == null) {
+            return null;
+        }
+        java.net.URL resource = loader.getResource(resourceName);
+        if (resource == null) {
+            return null;
+        }
+        try {
+            BufferedImage image = ImageIO.read(resource);
+            if (image == null) {
+                System.err.println("Unsupported or invalid classpath UI icon: " + resource);
+            }
+            return image;
+        } catch (IOException e) {
+            System.err.println("Unable to decode classpath UI icon " + resource + ": "
+                    + e.getMessage());
+            return null;
+        }
+    }
 
             private static void applyIconTint(BufferedImage image, Color tintColor,
                                               boolean removeWhiteBackground) {
@@ -676,8 +856,9 @@ public final class TowHitchCore {
                             int red = (pixel >>> 16) & 0xFF;
                             int green = (pixel >>> 8) & 0xFF;
                             int blue = pixel & 0xFF;
-                            int luminance = (red * 299 + green * 587 + blue * 114) / 1000;
-                            alpha = alpha * (255 - luminance) / 255;
+                            if (red > 230 && green > 230 && blue > 230) {
+                                alpha = 0;
+                            }
                         }
                         image.setRGB(x, y, (alpha << 24) | tintRgb);
                     }
@@ -974,445 +1155,1691 @@ public final class TowHitchCore {
         return confirmed[0];
     }
 
-    public static void showCustomerOrderWizard(Component parent, ThemeController theme,
-                                               Predicate<List<CustomerOrder>> onSubmit)
-            throws IOException {
-        List<InventoryItem> inventory = loadInventory();
-        List<String> productNames = new ArrayList<>();
-        Map<String, BigDecimal> prices = new LinkedHashMap<>();
-        for (InventoryItem item : inventory) {
-            if ("F".equals(item.type)) {
-                productNames.add(item.itemName);
-                prices.put(item.itemName.toLowerCase(Locale.ROOT), item.unitPrice);
-            }
+    public static void showCustomerOrderSlipPreview(Component parent, CustomerOrder order,
+                                                    ThemeController theme) {
+        if (order == null || theme == null) {
+            throw new IllegalArgumentException("An order and theme are required.");
         }
         java.awt.Window owner = parent instanceof java.awt.Window
                 ? (java.awt.Window) parent : SwingUtilities.getWindowAncestor(parent);
-        JDialog dialog = new JDialog(owner, "Customer Order",
+        JDialog dialog = new JDialog(owner, "Order Slip",
                 java.awt.Dialog.ModalityType.APPLICATION_MODAL);
         dialog.setUndecorated(true);
         dialog.setBackground(new Color(0, 0, 0, 0));
+
         RoundedPanel surface = new RoundedPanel(18);
-        surface.setBackground(theme.panel());
+        surface.setBackground(Color.WHITE);
+        surface.setLayout(new BorderLayout(0, 10));
         surface.setBorder(BorderFactory.createCompoundBorder(
                 new RoundedBorder.RoundedShadowBorder(theme.isDark()
                         ? new Color(0x383C45) : new Color(0xDCD8CE), 18, false),
-                BorderFactory.createEmptyBorder(12, 22, 12, 22)));
-        surface.setLayout(new BoxLayout(surface, BoxLayout.Y_AXIS));
-        JLabel heading = new JLabel("New Customer Order");
-        heading.setFont(new Font("SansSerif", Font.BOLD, 18));
-        heading.setForeground(theme.text());
-        JPanel headingRow = new JPanel(new BorderLayout());
-        headingRow.setOpaque(false);
-        headingRow.add(heading, BorderLayout.CENTER);
-        JButton close = new JButton() {
+                BorderFactory.createEmptyBorder(18, 28, 14, 28)));
+
+        JPanel receipt = new JPanel();
+        receipt.setBackground(Color.WHITE);
+        receipt.setOpaque(true);
+        receipt.setLayout(new BoxLayout(receipt, BoxLayout.Y_AXIS));
+        JLabel brand = new JLabel("TOW HITCH BY 5-21");
+        brand.setFont(new Font("SansSerif", Font.BOLD, 14));
+        brand.setForeground(new Color(0x1C1B19));
+        brand.setHorizontalAlignment(SwingConstants.CENTER);
+        brand.setAlignmentX(Component.LEFT_ALIGNMENT);
+        brand.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                brand.getPreferredSize().height));
+        receipt.add(brand);
+        JLabel address = new JLabel("12, 170 Sampaguita, Deparo 2, Caloocan, 1420 Metro Manila");
+        address.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        address.setForeground(new Color(0x7F7A75));
+        address.setHorizontalAlignment(SwingConstants.CENTER);
+        address.setAlignmentX(Component.LEFT_ALIGNMENT);
+        address.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                address.getPreferredSize().height));
+        receipt.add(address);
+        JLabel contact = new JLabel("Contact: 0905 702 9806");
+        contact.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        contact.setForeground(new Color(0x7F7A75));
+        contact.setHorizontalAlignment(SwingConstants.CENTER);
+        contact.setAlignmentX(Component.LEFT_ALIGNMENT);
+        contact.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                contact.getPreferredSize().height));
+        receipt.add(contact);
+        receipt.add(Box.createVerticalStrut(10));
+
+        JPanel orderHeading = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
+        orderHeading.setOpaque(false);
+        JLabel orderNumber = new JLabel("Order #" + order.orderId);
+        orderNumber.setFont(new Font("SansSerif", Font.BOLD, 34));
+        orderNumber.setForeground(new Color(0x1C1B19));
+        orderHeading.add(orderNumber);
+        String displayStatus = "COMPLETED".equals(order.status)
+                ? "RELEASED" : order.status;
+        orderHeading.add(new StatusPillBadge(displayStatus, theme));
+        orderHeading.setAlignmentX(Component.LEFT_ALIGNMENT);
+        orderHeading.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                orderHeading.getPreferredSize().height));
+        receipt.add(orderHeading);
+        JLabel reference = new JLabel("Please take a photo of this order slip for pickup reference");
+        reference.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        reference.setForeground(new Color(0x7F7A75));
+        reference.setHorizontalAlignment(SwingConstants.CENTER);
+        reference.setAlignmentX(Component.LEFT_ALIGNMENT);
+        reference.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                reference.getPreferredSize().height));
+        receipt.add(reference);
+        receipt.add(Box.createVerticalStrut(12));
+
+        RoundedPanel metadata = new RoundedPanel(12);
+        metadata.setBackground(Color.WHITE);
+        metadata.setLayout(new BoxLayout(metadata, BoxLayout.Y_AXIS));
+        metadata.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
+        addOrderSlipSummaryRow(metadata, "Customer Name", order.customerName);
+        addOrderSlipSummaryRow(metadata, "Contact Number", order.contactNumber);
+        if (!order.vehicleNotes.trim().isEmpty()) {
+            addOrderSlipSummaryRow(metadata, "Vehicle Model / Notes", order.vehicleNotes);
+        }
+        addOrderSlipSummaryRow(metadata, "Date Ordered", formatSmartDate(order.timestamp));
+        addOrderSlipSummaryRow(metadata, "Preferred Pickup Date", order.pickupDate);
+        addOrderSlipSummaryRow(metadata, "Payment Method", "Cash (Pay on Pickup)");
+        metadata.setAlignmentX(Component.LEFT_ALIGNMENT);
+        metadata.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                metadata.getPreferredSize().height));
+        receipt.add(metadata);
+        receipt.add(Box.createVerticalStrut(12));
+
+        JPanel items = new JPanel();
+        items.setOpaque(false);
+        items.setLayout(new BoxLayout(items, BoxLayout.Y_AXIS));
+        items.setBorder(BorderFactory.createEmptyBorder(4, 0, 4, 0));
+        for (OrderItem item : order.orderItems) {
+            JPanel itemRow = new JPanel(new BorderLayout(12, 0));
+            itemRow.setOpaque(false);
+            itemRow.setBorder(BorderFactory.createEmptyBorder(4, 0, 4, 0));
+            JLabel name = new JLabel(item.quantity + " \u00D7 " + item.productName);
+            name.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            name.setForeground(new Color(0x1C1B19));
+            JLabel subtotal = new JLabel(formatPrice(item.getSubtotal()));
+            subtotal.setFont(new Font("SansSerif", Font.BOLD, 12));
+            subtotal.setForeground(new Color(0x1C1B19));
+            itemRow.add(name, BorderLayout.CENTER);
+            itemRow.add(subtotal, BorderLayout.EAST);
+            itemRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+            itemRow.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                    itemRow.getPreferredSize().height));
+            items.add(itemRow);
+        }
+        items.setAlignmentX(Component.LEFT_ALIGNMENT);
+        items.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                items.getPreferredSize().height));
+        receipt.add(items);
+
+        JPanel totalRow = new JPanel(new BorderLayout());
+        totalRow.setOpaque(false);
+        totalRow.setBorder(BorderFactory.createMatteBorder(
+                1, 0, 0, 0, theme.isDark()
+                        ? new Color(0x454954) : new Color(0xDDD7CC)));
+        totalRow.setBorder(BorderFactory.createCompoundBorder(totalRow.getBorder(),
+                BorderFactory.createEmptyBorder(10, 0, 4, 0)));
+        JLabel totalLabel = new JLabel("Total Amount");
+        totalLabel.setFont(new Font("SansSerif", Font.BOLD, 17));
+        totalLabel.setForeground(new Color(22, 163, 74));
+        JLabel totalAmount = new JLabel(formatPrice(order.getTotalAmount()));
+        totalAmount.setFont(new Font("SansSerif", Font.BOLD, 18));
+        totalAmount.setForeground(new Color(22, 163, 74));
+        totalRow.add(totalLabel, BorderLayout.WEST);
+        totalRow.add(totalAmount, BorderLayout.EAST);
+        totalRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        totalRow.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                totalRow.getPreferredSize().height));
+        receipt.add(totalRow);
+
+        JLabel footer = new JLabel(
+                "Please present this order slip upon pickup. Valid for order reference only.");
+        footer.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        footer.setForeground(new Color(0x7F7A75));
+        footer.setHorizontalAlignment(SwingConstants.CENTER);
+        footer.setAlignmentX(Component.LEFT_ALIGNMENT);
+        footer.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                footer.getPreferredSize().height));
+        receipt.add(Box.createVerticalStrut(8));
+        receipt.add(footer);
+        Dimension receiptPreferredSize = receipt.getPreferredSize();
+        receipt.setPreferredSize(new Dimension(620, receiptPreferredSize.height));
+
+        JScrollPane scroll = new JScrollPane(receipt);
+        scroll.setBorder(null);
+        scroll.setOpaque(true);
+        scroll.setBackground(Color.WHITE);
+        scroll.getViewport().setOpaque(true);
+        scroll.getViewport().setBackground(Color.WHITE);
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        scroll.setPreferredSize(new Dimension(620, 570));
+        scroll.getViewport().addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent event) {
+                int width = scroll.getViewport().getExtentSize().width;
+                if (width > 0 && receipt.getPreferredSize().width != width) {
+                    Dimension preferred = receipt.getPreferredSize();
+                    receipt.setPreferredSize(new Dimension(width, preferred.height));
+                    receipt.revalidate();
+                }
+            }
+        });
+        surface.add(scroll, BorderLayout.CENTER);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        actions.setOpaque(false);
+        RoundedButton close = new RoundedButton(
+                "Close", theme.primaryButton(), Color.WHITE, 12, theme);
+        close.addActionListener(event -> dialog.dispose());
+        actions.add(close);
+        surface.add(actions, BorderLayout.SOUTH);
+
+        surface.setPreferredSize(new Dimension(700, 660));
+        JPanel root = new JPanel(new GridBagLayout()) {
             private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setColor(new Color(0x1C1B19));
+                g.setComposite(AlphaComposite.SrcOver.derive(0.52f));
+                g.fillRect(0, 0, getWidth(), getHeight());
+                g.dispose();
+            }
+        };
+        root.setOpaque(false);
+        root.add(surface);
+        MouseAdapter dismissOnBackdrop = new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                Point point = SwingUtilities.convertPoint(
+                        (Component) event.getSource(), event.getPoint(), root);
+                Shape card = new java.awt.geom.RoundRectangle2D.Float(
+                        surface.getX(), surface.getY(), surface.getWidth(),
+                        surface.getHeight(), 36, 36);
+                if (!card.contains(point)) {
+                    dialog.dispose();
+                }
+            }
+        };
+        root.addMouseListener(dismissOnBackdrop);
+        surface.addMouseListener(dismissOnBackdrop);
+        dialog.setContentPane(root);
+        if (owner != null && owner.isShowing()) {
+            Point location = owner.getLocationOnScreen();
+            dialog.setBounds(location.x, location.y, owner.getWidth(), owner.getHeight());
+        } else {
+            dialog.setSize(900, 760);
+            dialog.setLocationRelativeTo(parent);
+        }
+        dialog.setVisible(true);
+    }
+
+    public static void showCustomerOrderWizard(Component parent, ThemeController theme,
+                                               Predicate<List<CustomerOrder>> onSubmit)
+            throws IOException {
+        List<TrashEntry> trash = loadTrash();
+        Set<String> trashedProducts = new HashSet<>();
+        for (TrashEntry entry : trash) {
+            if ("F".equalsIgnoreCase(entry.category)
+                    || "Finished Goods".equalsIgnoreCase(entry.category)) {
+                trashedProducts.add(entry.itemName.toLowerCase(Locale.ROOT));
+            }
+        }
+        List<InventoryItem> products = new ArrayList<>();
+        for (InventoryItem item : loadInventory()) {
+            if ("F".equals(item.type)
+                    && !trashedProducts.contains(item.itemName.toLowerCase(Locale.ROOT))) {
+                products.add(item);
+            }
+        }
+        products.sort(Comparator.comparing(
+                item -> item.itemName.toLowerCase(Locale.ROOT)));
+        new CustomerOrderWizard(parent, onSubmit, products).show();
+    }
+
+    private static final class CustomerOrderWizard {
+        private static final Color CANVAS = new Color(0xF4F0E8);
+        private static final Color CARD = new Color(0xFAF8F4);
+        private static final Color PRIMARY = new Color(0x1C1B19);
+        private static final Color MUTED = new Color(0x6E6962);
+        private static final Color BORDER = new Color(0xE2DDD3);
+        private static final Color EMERALD = new Color(22, 163, 74);
+        private static final int MAX_QUANTITY = 1_000_000;
+
+        private final ThemeController componentTheme = new ThemeController();
+        private final Predicate<List<CustomerOrder>> onSubmit;
+        private final List<InventoryItem> products;
+        private final Map<String, InventoryItem> productsByKey = new LinkedHashMap<>();
+        private final Map<String, Integer> cart = new LinkedHashMap<>();
+        private final Map<String, BufferedImage> productImages = new HashMap<>();
+        private final JDialog dialog;
+        private final JLabel pageTitle = new JLabel();
+        private final JLabel pageSubtitle = new JLabel();
+        private final JLabel stepLabel = new JLabel();
+        private final JPanel pages = new JPanel(new java.awt.CardLayout());
+        private final JPanel catalogGrid = new JPanel(
+                new java.awt.GridLayout(0, 3, 12, 12));
+        private final JPanel reviewItems = new JPanel();
+        private CustomerOrder submittedOrder;
+        private final JLabel catalogSummary = new JLabel();
+        private final JLabel reviewTotal = new JLabel();
+        private final JLabel detailsSummary = new JLabel();
+        private final JLabel detailsTotal = new JLabel();
+        private final JLabel nameError = createWizardValidationLabel();
+        private final JLabel contactError = createWizardValidationLabel();
+        private final JLabel pickupError = createWizardValidationLabel();
+        private final RoundedTextField customerName =
+                new RoundedTextField("Enter customer name", 24, componentTheme);
+        private final RoundedTextField contactNumber =
+                new RoundedTextField("+63 9", 24, componentTheme);
+        private final RoundedTextField vehicleNotes =
+                new RoundedTextField("Vehicle model or consultation notes", 24, componentTheme);
+        private final RoundedTextField pickupDate =
+                new RoundedTextField(LocalDate.now().plusDays(1).toString(),
+                        16, componentTheme);
+        private final JPanel calendarPanel = new RoundedPanel(14);
+        private final JPanel calendarGrid = new JPanel(new GridLayout(0, 7, 3, 3));
+        private final JComboBox<String> calendarMonthSelector = new JComboBox<>();
+        private final JComboBox<Integer> calendarYearSelector = new JComboBox<>();
+        private java.time.YearMonth calendarMonth = java.time.YearMonth.now();
+        private boolean updatingCalendarSelectors;
+        private RoundedButton reviewButton;
+        private RoundedButton proceedButton;
+
+        private CustomerOrderWizard(Component parent, Predicate<List<CustomerOrder>> onSubmit,
+                                    List<InventoryItem> products) {
+            this.onSubmit = onSubmit;
+            this.products = products;
+            contactNumber.setText("+63 9");
+            for (InventoryItem item : products) {
+                productsByKey.put(item.itemName.toLowerCase(Locale.ROOT), item);
+            }
+            java.awt.Window owner = parent instanceof java.awt.Window
+                    ? (java.awt.Window) parent : SwingUtilities.getWindowAncestor(parent);
+            dialog = new JDialog(owner, "New Customer Order",
+                    java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+            dialog.setUndecorated(true);
+            dialog.setBackground(new Color(0, 0, 0, 0));
+            dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        }
+
+        private void show() {
+            RoundedPanel surface = new RoundedPanel(22);
+            surface.setBackground(CANVAS);
+            surface.setLayout(new BorderLayout(0, 12));
+            surface.setBorder(BorderFactory.createCompoundBorder(
+                    new RoundedBorder.RoundedShadowBorder(new Color(0xD2CCC1), 22, false),
+                    BorderFactory.createEmptyBorder(17, 19, 16, 19)));
+            surface.add(buildHeader(), BorderLayout.NORTH);
+            surface.add(buildPages(), BorderLayout.CENTER);
+
+            JPanel root = new JPanel(new BorderLayout());
+            root.setOpaque(false);
+            root.setBorder(BorderFactory.createEmptyBorder(7, 7, 7, 7));
+            root.add(surface, BorderLayout.CENTER);
+            dialog.setContentPane(root);
+            dialog.setSize(820, 600);
+            dialog.setMinimumSize(new Dimension(820, 600));
+            dialog.setLocationRelativeTo(dialog.getOwner());
+            setPage(0);
+            refreshCartViews();
+            dialog.setVisible(true);
+        }
+
+        private JPanel buildHeader() {
+            JPanel header = new JPanel(new BorderLayout(12, 0));
+            header.setOpaque(false);
+            JPanel titles = new JPanel();
+            titles.setOpaque(false);
+            titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
+            pageTitle.setFont(new Font("SansSerif", Font.BOLD, 22));
+            pageTitle.setForeground(PRIMARY);
+            pageSubtitle.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            pageSubtitle.setForeground(MUTED);
+            titles.add(pageTitle);
+            titles.add(Box.createVerticalStrut(4));
+            titles.add(pageSubtitle);
+            header.add(titles, BorderLayout.CENTER);
+
+            JPanel trailing = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+            trailing.setOpaque(false);
+            stepLabel.setFont(new Font("SansSerif", Font.BOLD, 10));
+            stepLabel.setForeground(MUTED);
+            trailing.add(stepLabel);
+            JButton close = new JButton("\u2715");
+            close.setFont(new Font("SansSerif", Font.PLAIN, 16));
+            close.setForeground(MUTED);
+            close.setContentAreaFilled(false);
+            close.setBorderPainted(false);
+            close.setFocusPainted(false);
+            close.setMargin(new Insets(0, 0, 0, 0));
+            close.setPreferredSize(new Dimension(28, 28));
+            close.setMinimumSize(new Dimension(28, 28));
+            close.setMaximumSize(new Dimension(28, 28));
+            close.addActionListener(event -> dialog.dispose());
+            trailing.add(close);
+            header.add(trailing, BorderLayout.EAST);
+            return header;
+        }
+
+        private JPanel buildPages() {
+            pages.setOpaque(false);
+            pages.add(buildCatalogPage(), "CATALOG");
+            pages.add(buildReviewPage(), "REVIEW");
+            pages.add(buildDetailsPage(), "DETAILS");
+            return pages;
+        }
+
+        private JPanel buildCatalogPage() {
+            JPanel page = new JPanel(new BorderLayout(0, 10));
+            page.setOpaque(false);
+            catalogGrid.setOpaque(false);
+            JScrollPane scroll = new JScrollPane(catalogGrid);
+            styleScrollPane(scroll);
+            page.add(scroll, BorderLayout.CENTER);
+
+            JPanel footer = wizardFooter(page);
+            RoundedButton cancel = wizardButton("Cancel Order", CANVAS, PRIMARY, 150);
+            cancel.addActionListener(event -> dialog.dispose());
+            footer.add(cancel, BorderLayout.WEST);
+            catalogSummary.setFont(new Font("SansSerif", Font.BOLD, 14));
+            catalogSummary.setForeground(PRIMARY);
+            catalogSummary.setHorizontalAlignment(SwingConstants.CENTER);
+            footer.add(catalogSummary, BorderLayout.CENTER);
+            reviewButton = wizardButton("Review Order \u2192", PRIMARY, Color.WHITE, 170);
+            reviewButton.addActionListener(event -> {
+                if (!cart.isEmpty()) {
+                    refreshReviewItems();
+                    setPage(1);
+                }
+            });
+            footer.add(reviewButton, BorderLayout.EAST);
+            refreshCatalog();
+            return page;
+        }
+
+        private JPanel buildReviewPage() {
+            JPanel page = new JPanel(new BorderLayout(0, 10));
+            page.setOpaque(false);
+            reviewItems.setOpaque(false);
+            reviewItems.setLayout(new BoxLayout(reviewItems, BoxLayout.Y_AXIS));
+            JScrollPane scroll = new JScrollPane(reviewItems);
+            styleScrollPane(scroll);
+            page.add(scroll, BorderLayout.CENTER);
+
+            JPanel footer = wizardFooter(page);
+            RoundedButton back = wizardButton("\u2190 Back to Catalog", CANVAS, PRIMARY, 175);
+            back.addActionListener(event -> setPage(0));
+            footer.add(back, BorderLayout.WEST);
+            reviewTotal.setFont(new Font("SansSerif", Font.BOLD, 15));
+            reviewTotal.setForeground(PRIMARY);
+            reviewTotal.setHorizontalAlignment(SwingConstants.CENTER);
+            footer.add(reviewTotal, BorderLayout.CENTER);
+            proceedButton = wizardButton("Proceed to Details \u2192", PRIMARY,
+                    Color.WHITE, 190);
+            proceedButton.addActionListener(event -> {
+                if (!cart.isEmpty()) setPage(2);
+            });
+            footer.add(proceedButton, BorderLayout.EAST);
+            return page;
+        }
+
+        private JPanel buildDetailsPage() {
+            JPanel page = new JPanel(new BorderLayout(0, 8));
+            page.setOpaque(false);
+            RoundedPanel form = new RoundedPanel(16);
+            form.setBackground(CARD);
+            form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
+            form.setBorder(BorderFactory.createCompoundBorder(
+                    new RoundedBorder(BORDER, 16),
+                    BorderFactory.createEmptyBorder(18, 22, 16, 22)));
+            form.setMaximumSize(new Dimension(700, Integer.MAX_VALUE));
+            form.setMinimumSize(new Dimension(600, 0));
+
+            configureWizardInput(customerName);
+            configureWizardInput(contactNumber);
+            configureWizardInput(vehicleNotes);
+            configureWizardInput(pickupDate);
+            nameError.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
+            contactError.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
+            pickupError.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
+            addWizardField(form, "Full Name", customerName, nameError);
+            addWizardField(form, "Contact Number", contactNumber, contactError);
+            addWizardField(form, "Vehicle Model / Consultation Notes (Optional)",
+                    vehicleNotes, null);
+            JPanel dateInput = new JPanel(new BorderLayout(6, 0));
+            dateInput.setOpaque(false);
+            dateInput.add(pickupDate, BorderLayout.CENTER);
+            JButton calendarToggle = new JButton(new WizardCalendarIcon());
+            calendarToggle.setToolTipText("Choose pickup date");
+            calendarToggle.setPreferredSize(new Dimension(38, 36));
+            calendarToggle.setMinimumSize(new Dimension(38, 36));
+            calendarToggle.setMaximumSize(new Dimension(38, 36));
+            calendarToggle.setMargin(new Insets(0, 0, 0, 0));
+            calendarToggle.setBackground(CARD);
+            calendarToggle.setBorder(new RoundedBorder(BORDER, 9));
+            calendarToggle.setFocusPainted(false);
+            calendarToggle.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
+            calendarToggle.addActionListener(event -> {
+                try {
+                    calendarMonth = java.time.YearMonth.from(
+                            LocalDate.parse(pickupDate.getText().trim()));
+                } catch (java.time.format.DateTimeParseException ignored) {
+                    calendarMonth = java.time.YearMonth.now();
+                }
+                refreshWizardCalendar();
+                calendarPanel.setVisible(!calendarPanel.isVisible());
+                form.revalidate();
+                form.repaint();
+            });
+            dateInput.add(calendarToggle, BorderLayout.EAST);
+            addWizardField(form, "Preferred Pickup Date", dateInput, pickupError);
+            calendarPanel.setLayout(new BorderLayout(0, 7));
+            calendarPanel.setOpaque(false);
+            calendarPanel.setBackground(Color.WHITE);
+            calendarPanel.setBorder(BorderFactory.createCompoundBorder(
+                    new RoundedBorder(new Color(0xE2DCD0), 14),
+                    BorderFactory.createEmptyBorder(16, 16, 16, 16)));
+            calendarPanel.add(buildCalendarHeader(), BorderLayout.NORTH);
+            calendarGrid.setOpaque(false);
+            JPanel calendarDays = new JPanel(new BorderLayout(0, 4));
+            calendarDays.setOpaque(false);
+            JPanel weekdays = new JPanel(new GridLayout(1, 7, 3, 3));
+            weekdays.setOpaque(false);
+            for (String day : new String[] {
+                    "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}) {
+                JLabel weekday = new JLabel(day, SwingConstants.CENTER);
+                weekday.setFont(new Font("SansSerif", Font.BOLD, 11));
+                weekday.setForeground(new Color(0x8C857B));
+                weekdays.add(weekday);
+            }
+            calendarDays.add(weekdays, BorderLayout.NORTH);
+            calendarDays.add(calendarGrid, BorderLayout.CENTER);
+            calendarPanel.add(calendarDays, BorderLayout.CENTER);
+            calendarPanel.setVisible(false);
+            calendarPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            form.add(calendarPanel);
+            refreshWizardCalendar();
+            form.add(Box.createVerticalStrut(6));
+
+            RoundedPanel summary = new RoundedPanel(12);
+            summary.setBackground(new Color(0xEDF4EB));
+            summary.setLayout(new BorderLayout(12, 0));
+            summary.setBorder(BorderFactory.createEmptyBorder(10, 13, 10, 13));
+            detailsSummary.setFont(new Font("SansSerif", Font.BOLD, 12));
+            detailsSummary.setForeground(PRIMARY);
+            detailsTotal.setFont(new Font("SansSerif", Font.BOLD, 15));
+            detailsTotal.setForeground(EMERALD);
+            detailsTotal.setHorizontalAlignment(SwingConstants.RIGHT);
+            summary.add(detailsSummary, BorderLayout.WEST);
+            summary.add(detailsTotal, BorderLayout.EAST);
+            summary.setAlignmentX(Component.LEFT_ALIGNMENT);
+            form.add(summary);
+
+            JPanel holder = new JPanel(new java.awt.GridBagLayout());
+            holder.setOpaque(false);
+            java.awt.GridBagConstraints constraints = new java.awt.GridBagConstraints();
+            constraints.gridx = 0;
+            constraints.gridy = 0;
+            constraints.weightx = 1;
+            constraints.weighty = 1;
+            constraints.anchor = java.awt.GridBagConstraints.CENTER;
+            holder.add(form, constraints);
+            JScrollPane formScroll = new JScrollPane(holder);
+            styleScrollPane(formScroll);
+            page.add(formScroll, BorderLayout.CENTER);
+
+            JPanel footer = wizardFooter(page);
+            RoundedButton back = wizardButton("\u2190 Back to Review", CANVAS, PRIMARY, 175);
+            back.addActionListener(event -> {
+                refreshReviewItems();
+                setPage(1);
+            });
+            footer.add(back, BorderLayout.WEST);
+            footer.add(new JLabel(), BorderLayout.CENTER);
+            RoundedButton place = wizardButton("Place Order", new Color(0x181715),
+                    new Color(0x2E2C28), Color.WHITE, 160);
+            place.addActionListener(event -> placeOrder());
+            footer.add(place, BorderLayout.EAST);
+
+            clearValidationOnChange(customerName, nameError);
+            clearValidationOnChange(contactNumber, contactError);
+            clearValidationOnChange(pickupDate, pickupError);
+            return page;
+        }
+
+        private void configureWizardInput(RoundedTextField input) {
+            input.setPreferredSize(new Dimension(350, 36));
+            input.setMinimumSize(new Dimension(200, 36));
+            input.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+        }
+
+        private void addWizardField(JPanel form, String label, JComponent input,
+                                    JLabel validation) {
+            JPanel row = new JPanel();
+            row.setOpaque(false);
+            row.setLayout(new BoxLayout(row, BoxLayout.Y_AXIS));
+            row.setAlignmentX(Component.LEFT_ALIGNMENT);
+            row.setPreferredSize(new Dimension(600, validation == null ? 68 : 82));
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                    validation == null ? 68 : 82));
+            JLabel caption = new JLabel(label);
+            caption.setFont(new Font("SansSerif", Font.BOLD, 12));
+            caption.setForeground(MUTED);
+            caption.setAlignmentX(Component.LEFT_ALIGNMENT);
+            caption.setBorder(BorderFactory.createEmptyBorder(0, 0, 5, 0));
+            row.add(caption);
+            input.setAlignmentX(Component.LEFT_ALIGNMENT);
+            input.setPreferredSize(new Dimension(600, 36));
+            input.setMinimumSize(new Dimension(200, 36));
+            input.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+            row.add(input);
+            form.add(row);
+            if (validation != null) {
+                validation.setAlignmentX(Component.LEFT_ALIGNMENT);
+                validation.setMaximumSize(new Dimension(Integer.MAX_VALUE, 16));
+                row.add(validation);
+            }
+        }
+
+        private JPanel buildCalendarHeader() {
+            JPanel header = new JPanel(new FlowLayout(FlowLayout.CENTER, 7, 0));
+            header.setOpaque(false);
+            String[] months = new String[12];
+            for (int month = 1; month <= 12; month++) {
+                months[month - 1] = java.time.Month.of(month).getDisplayName(
+                        java.time.format.TextStyle.FULL, Locale.ENGLISH);
+            }
+            calendarMonthSelector.setModel(new javax.swing.DefaultComboBoxModel<>(months));
+            calendarMonthSelector.setPreferredSize(new Dimension(125, 28));
+            calendarYearSelector.setModel(new javax.swing.DefaultComboBoxModel<>(
+                    new Integer[] {LocalDate.now().getYear(), LocalDate.now().getYear() + 1,
+                            LocalDate.now().getYear() + 2, LocalDate.now().getYear() + 3,
+                            LocalDate.now().getYear() + 4}));
+            calendarYearSelector.setPreferredSize(new Dimension(78, 28));
+            configureCalendarSelector(calendarMonthSelector);
+            configureCalendarSelector(calendarYearSelector);
+            JButton previous = calendarNavButton("\u2039", -1);
+            JButton next = calendarNavButton("\u203A", 1);
+            calendarMonthSelector.addActionListener(event -> {
+                if (!updatingCalendarSelectors && calendarMonthSelector.getSelectedIndex() >= 0) {
+                    calendarMonth = java.time.YearMonth.of(calendarMonth.getYear(),
+                            calendarMonthSelector.getSelectedIndex() + 1);
+                    refreshWizardCalendar();
+                }
+            });
+            calendarYearSelector.addActionListener(event -> {
+                if (!updatingCalendarSelectors && calendarYearSelector.getSelectedItem() != null) {
+                    calendarMonth = java.time.YearMonth.of(
+                            (Integer) calendarYearSelector.getSelectedItem(),
+                            calendarMonth.getMonthValue());
+                    refreshWizardCalendar();
+                }
+            });
+            header.add(previous);
+            header.add(calendarSelectorPill(calendarMonthSelector, 125));
+            header.add(calendarSelectorPill(calendarYearSelector, 78));
+            header.add(next);
+            return header;
+        }
+
+        private void configureCalendarSelector(JComboBox<?> selector) {
+            selector.setFont(new Font("SansSerif", Font.PLAIN, 11));
+            selector.setForeground(PRIMARY);
+            selector.setBackground(new Color(0xF4F0E8));
+            selector.setOpaque(false);
+            selector.setUI(new BasicComboBoxUI() {
+                @Override
+                protected JButton createArrowButton() {
+                    JButton arrow = new JButton() {
+                        private static final long serialVersionUID = 1L;
+
+                        @Override
+                        protected void paintComponent(Graphics graphics) {
+                            Graphics2D g = (Graphics2D) graphics.create();
+                            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                                    RenderingHints.VALUE_ANTIALIAS_ON);
+                            g.setColor(PRIMARY);
+                            g.setStroke(new BasicStroke(1.5f,
+                                    BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                            int centerX = getWidth() / 2;
+                            int centerY = getHeight() / 2 - 1;
+                            g.drawLine(centerX - 3, centerY, centerX, centerY + 3);
+                            g.drawLine(centerX, centerY + 3, centerX + 3, centerY);
+                            g.dispose();
+                        }
+                    };
+                    arrow.setPreferredSize(new Dimension(20, 24));
+                    arrow.setMinimumSize(new Dimension(20, 24));
+                    arrow.setMaximumSize(new Dimension(20, 24));
+                    arrow.setOpaque(false);
+                    arrow.setContentAreaFilled(false);
+                    arrow.setBorderPainted(false);
+                    arrow.setFocusPainted(false);
+                    arrow.setBorder(BorderFactory.createEmptyBorder());
+                    arrow.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
+                    return arrow;
+                }
+
+                @Override
+                public void paintCurrentValueBackground(Graphics graphics,
+                        Rectangle bounds, boolean hasFocus) {
+                }
+            });
+            selector.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 6));
+            selector.setRenderer(new DefaultListCellRenderer() {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                public Component getListCellRendererComponent(JList<?> list, Object value,
+                        int index, boolean selected, boolean focused) {
+                    JLabel label = (JLabel) super.getListCellRendererComponent(
+                            list, value, index, selected, focused);
+                    label.setFont(new Font("SansSerif", Font.PLAIN, 11));
+                    label.setForeground(PRIMARY);
+                    label.setBackground(new Color(0xF4F0E8));
+                    label.setBorder(BorderFactory.createEmptyBorder(0, 7, 0, 4));
+                    return label;
+                }
+            });
+        }
+
+        private JPanel calendarSelectorPill(JComboBox<?> selector, int width) {
+            RoundedPanel pill = new RoundedPanel(10);
+            pill.setBackground(new Color(0xF4F0E8));
+            pill.setLayout(new BorderLayout());
+            pill.setBorder(BorderFactory.createCompoundBorder(
+                    new RoundedBorder(new Color(0xDDD7CC), 10),
+                    BorderFactory.createEmptyBorder(0, 5, 0, 5)));
+            selector.setPreferredSize(new Dimension(width, 28));
+            pill.add(selector, BorderLayout.CENTER);
+            pill.setPreferredSize(new Dimension(width + 12, 30));
+            return pill;
+        }
+
+        private JButton calendarNavButton(String text, int monthOffset) {
+            JButton button = new JButton(text) {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                protected void paintComponent(Graphics graphics) {
+                    Graphics2D g = (Graphics2D) graphics.create();
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                            RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setColor(getModel().isRollover()
+                            ? new Color(0xEFECE6) : new Color(0xF4F0E8));
+                    g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                    g.setFont(getFont());
+                    g.setColor(PRIMARY);
+                    java.awt.FontMetrics metrics = g.getFontMetrics();
+                    int x = (getWidth() - metrics.stringWidth(getText())) / 2;
+                    int y = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
+                    g.drawString(getText(), x, y);
+                    g.dispose();
+                }
+            };
+            button.setFont(new Font("SansSerif", Font.BOLD, 18));
+            button.setPreferredSize(new Dimension(30, 28));
+            button.setOpaque(false);
+            button.setContentAreaFilled(false);
+            button.setBorderPainted(false);
+            button.setFocusPainted(false);
+            button.setMargin(new Insets(0, 0, 0, 0));
+            button.setContentAreaFilled(false);
+            button.setBorderPainted(false);
+            button.setFocusPainted(false);
+            button.addActionListener(event -> {
+                calendarMonth = calendarMonth.plusMonths(monthOffset);
+                refreshWizardCalendar();
+            });
+            return button;
+        }
+
+        private static final class WizardCalendarIcon implements Icon {
+            @Override
+            public int getIconWidth() {
+                return 18;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return 18;
+            }
+
+            @Override
+            public void paintIcon(Component component, Graphics graphics, int x, int y) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.translate(x, y);
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(PRIMARY);
+                g.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND,
+                        BasicStroke.JOIN_ROUND));
+                g.drawRoundRect(2, 3, 14, 13, 3, 3);
+                g.drawLine(2, 7, 16, 7);
+                g.drawLine(6, 1, 6, 5);
+                g.drawLine(12, 1, 12, 5);
+                g.fillOval(5, 9, 2, 2);
+                g.fillOval(10, 9, 2, 2);
+                g.fillOval(5, 13, 2, 2);
+                g.fillOval(10, 13, 2, 2);
+                g.dispose();
+            }
+        }
+
+        private static final class WizardDateButton extends JButton {
+            private static final long serialVersionUID = 1L;
+            private final String day;
+            private final boolean selected;
+            private final boolean today;
+
+            private WizardDateButton(LocalDate date, boolean selected, boolean enabled) {
+                super("");
+                day = Integer.toString(date.getDayOfMonth());
+                this.selected = selected;
+                today = date.equals(LocalDate.now());
+                setEnabled(enabled);
+                setFont(new Font("SansSerif", selected ? Font.BOLD : Font.PLAIN, 11));
+                setPreferredSize(new Dimension(34, 26));
+                setOpaque(false);
+                setContentAreaFilled(false);
+                setBorderPainted(false);
+                setFocusPainted(false);
+                setToolTipText(date.toString());
+            }
 
             @Override
             protected void paintComponent(Graphics graphics) {
                 Graphics2D g = (Graphics2D) graphics.create();
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                         RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setColor(getModel().isRollover()
-                        ? theme.text() : theme.secondaryText());
-                g.setStroke(new java.awt.BasicStroke(1.8f,
-                        java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
-                int centerX = getWidth() / 2;
-                int centerY = getHeight() / 2;
-                g.draw(new java.awt.geom.Line2D.Float(
-                        centerX - 4, centerY - 4, centerX + 4, centerY + 4));
-                g.draw(new java.awt.geom.Line2D.Float(
-                        centerX + 4, centerY - 4, centerX - 4, centerY + 4));
+                int width = getWidth() - 1;
+                int height = getHeight() - 1;
+                if (selected) {
+                    g.setColor(PRIMARY);
+                    g.fillRoundRect(0, 0, width, height, 10, 10);
+                } else if (isEnabled() && getModel().isRollover()) {
+                    g.setColor(new Color(0xEFECE6));
+                    g.fillRoundRect(0, 0, width, height, 10, 10);
+                }
+                if (today && !selected) {
+                    g.setColor(PRIMARY);
+                    g.setStroke(new BasicStroke(1.5f));
+                    g.drawRoundRect(1, 1, Math.max(0, width - 2),
+                            Math.max(0, height - 2), 10, 10);
+                }
+                g.setFont(getFont());
+                g.setColor(!isEnabled() ? new Color(0xC4BEB4)
+                        : selected ? Color.WHITE : PRIMARY);
+                java.awt.FontMetrics metrics = g.getFontMetrics();
+                int x = (getWidth() - metrics.stringWidth(day)) / 2;
+                int y = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
+                g.drawString(day, x, y);
                 g.dispose();
             }
-        };
-        close.setToolTipText("Close");
-        close.setFocusable(false);
-        close.setContentAreaFilled(false);
-        close.setBorderPainted(false);
-        close.setPreferredSize(new Dimension(32, 32));
-        close.addActionListener(event -> dialog.dispose());
-        headingRow.add(close, BorderLayout.EAST);
-        headingRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        headingRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
-        surface.add(headingRow);
-        surface.add(javax.swing.Box.createVerticalStrut(6));
+        }
 
-        CardLayout cardLayout = new CardLayout();
-        JPanel steps = new JPanel(cardLayout);
-        steps.setOpaque(false);
-        RoundedTextField customer = new RoundedTextField("Enter customer name", 20, theme);
-        RoundedTextField contact = new RoundedTextField("Enter contact number", 20, theme);
-        SearchableItemDropdown orderType = new SearchableItemDropdown(
-                java.util.Arrays.asList("Walk-In", "Online"), "Walk-In", theme);
-        JPanel customerStep = new JPanel();
-        customerStep.setOpaque(false);
-        customerStep.setLayout(new BoxLayout(customerStep, BoxLayout.Y_AXIS));
-        JLabel customerError = addWizardField(customerStep, "Customer Name", customer, theme);
-        JLabel contactError = addWizardField(customerStep, "Contact Number", contact, theme);
-        addWizardField(customerStep, "Order Type", orderType, theme);
-        clearValidationOnChange(customer, customerError);
-        clearValidationOnChange(contact, contactError);
-
-        JPanel orderStep = new JPanel();
-        orderStep.setOpaque(false);
-        orderStep.setLayout(new java.awt.GridBagLayout());
-        JPanel itemRows = new JPanel();
-        itemRows.setOpaque(false);
-        itemRows.setLayout(new BoxLayout(itemRows, BoxLayout.Y_AXIS));
-        JScrollPane itemScroll = new JScrollPane(itemRows);
-        itemScroll.setBorder(BorderFactory.createEmptyBorder());
-        itemScroll.setOpaque(false);
-        itemScroll.getViewport().setOpaque(false);
-        itemScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        itemScroll.setPreferredSize(new Dimension(357, 48));
-        itemScroll.setMinimumSize(new Dimension(357, 48));
-        itemScroll.setMaximumSize(new Dimension(357, 96));
-        JLabel productNameLabel = new JLabel("Product Name");
-        productNameLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
-        productNameLabel.setForeground(theme.text());
-        productNameLabel.setPreferredSize(new Dimension(145, 32));
-        productNameLabel.setMaximumSize(new Dimension(145, 32));
-        java.awt.GridBagConstraints grid = new java.awt.GridBagConstraints();
-        grid.fill = java.awt.GridBagConstraints.NONE;
-        grid.anchor = java.awt.GridBagConstraints.WEST;
-        grid.gridx = 0;
-        grid.gridy = 0;
-        grid.insets = new Insets(0, 0, 6, 18);
-        orderStep.add(productNameLabel, grid);
-        grid.gridx = 1;
-        grid.insets = new Insets(0, 0, 6, 0);
-        orderStep.add(itemScroll, grid);
-
-        JButton addItem = new JButton("+ Add Item");
-        addItem.setFont(FONT_BODY);
-        addItem.setForeground(theme.primaryButton());
-        addItem.setContentAreaFilled(false);
-        addItem.setBorderPainted(false);
-        addItem.setFocusPainted(false);
-        grid.gridx = 1;
-        grid.gridy = 1;
-        grid.insets = new Insets(0, 0, 14, 0);
-        orderStep.add(addItem, grid);
-
-        RoundedTextField pickup = new RoundedTextField("YYYY-MM-DD", 20, theme);
-        JLabel pickupLabel = new JLabel("Pickup Schedule Date");
-        pickupLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
-        pickupLabel.setForeground(theme.text());
-        pickupLabel.setPreferredSize(new Dimension(145, 32));
-        pickupLabel.setMaximumSize(new Dimension(145, 32));
-        grid.gridx = 0;
-        grid.gridy = 2;
-        grid.insets = new Insets(0, 0, 12, 18);
-        orderStep.add(pickupLabel, grid);
-        Dimension pickupSize = new Dimension(160, 32);
-        pickup.setPreferredSize(pickupSize);
-        pickup.setMinimumSize(pickupSize);
-        pickup.setMaximumSize(pickupSize);
-        grid.gridx = 1;
-        grid.insets = new Insets(0, 0, 12, 0);
-        orderStep.add(pickup, grid);
-        JLabel pickupError = createWizardValidationLabel();
-        grid.gridx = 1;
-        grid.gridy = 3;
-        grid.insets = new Insets(0, 0, 4, 0);
-        orderStep.add(pickupError, grid);
-        clearValidationOnChange(pickup, pickupError);
-        JLabel total = new JLabel("Total: " + formatPrice(BigDecimal.ZERO));
-        total.setFont(new Font("SansSerif", Font.BOLD, 14));
-        total.setForeground(theme.text());
-        grid.gridx = 1;
-        grid.gridy = 4;
-        grid.anchor = java.awt.GridBagConstraints.EAST;
-        grid.insets = new Insets(0, 0, 0, 0);
-        orderStep.add(total, grid);
-
-        List<OrderLineInput> orderLines = new ArrayList<>();
-        Runnable fitOrderStep = () -> {
-            orderStep.revalidate();
-            int height = Math.max(161, orderStep.getPreferredSize().height);
-            Dimension stepSize = new Dimension(520, height);
-            steps.setPreferredSize(stepSize);
-            steps.setMinimumSize(stepSize);
-            steps.setMaximumSize(stepSize);
-            if (dialog.isVisible()) {
-                dialog.pack();
-                dialog.setLocationRelativeTo(parent);
+        private void refreshWizardCalendar() {
+            if (calendarMonthSelector.getItemCount() == 0) return;
+            updatingCalendarSelectors = true;
+            calendarMonthSelector.setSelectedIndex(calendarMonth.getMonthValue() - 1);
+            calendarYearSelector.setSelectedItem(calendarMonth.getYear());
+            updatingCalendarSelectors = false;
+            calendarGrid.removeAll();
+            LocalDate first = calendarMonth.atDay(1);
+            int offset = first.getDayOfWeek().getValue() % 7;
+            for (int index = 0; index < offset; index++) calendarGrid.add(new JLabel());
+            LocalDate today = LocalDate.now();
+            LocalDate selectedDate = null;
+            try {
+                selectedDate = LocalDate.parse(pickupDate.getText().trim());
+            } catch (java.time.format.DateTimeParseException ignored) {
+                // Keep the calendar usable while the date field is being edited.
             }
-        };
-        Runnable refreshDeleteButtons = () -> {
-            for (OrderLineInput line : orderLines) {
-                line.deleteButton.setVisible(orderLines.size() > 1);
+            for (int day = 1; day <= calendarMonth.lengthOfMonth(); day++) {
+                LocalDate date = calendarMonth.atDay(day);
+                boolean selected = date.equals(selectedDate);
+                JButton dateButton = new WizardDateButton(
+                        date, selected, !date.isBefore(today));
+                dateButton.addActionListener(event -> {
+                    pickupDate.setText(date.toString());
+                    calendarMonth = java.time.YearMonth.from(date);
+                    calendarPanel.setVisible(false);
+                    refreshWizardCalendar();
+                });
+                calendarGrid.add(dateButton);
             }
-        };
-        Runnable updateTotal = () -> {
-            BigDecimal sum = BigDecimal.ZERO;
-            for (OrderLineInput line : orderLines) {
-                BigDecimal price = prices.get(line.product.getText().trim()
-                        .toLowerCase(Locale.ROOT));
-                if (price == null) continue;
-                try {
-                    sum = sum.add(price.multiply(BigDecimal.valueOf(line.quantity.getValue())));
-                } catch (IllegalArgumentException ignored) {
-                    // Invalid in-progress quantities are excluded until corrected.
+            calendarGrid.revalidate();
+            calendarGrid.repaint();
+        }
+
+        private JPanel wizardFooter(JPanel page) {
+            JPanel outerMargin = new JPanel(new BorderLayout());
+            outerMargin.setOpaque(false);
+            outerMargin.setBorder(BorderFactory.createEmptyBorder(0, 24, 20, 24));
+            JPanel footer = new JPanel(new BorderLayout(12, 0));
+            footer.setBackground(CARD);
+            footer.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(1, 0, 0, 0, BORDER),
+                    BorderFactory.createEmptyBorder(14, 18, 14, 18)));
+            outerMargin.add(footer, BorderLayout.CENTER);
+            page.add(outerMargin, BorderLayout.SOUTH);
+            return footer;
+        }
+
+        private RoundedButton wizardButton(String text, Color fill,
+                                           Color foreground, int width) {
+            RoundedButton button = new RoundedButton(
+                    text, fill, foreground, 10, componentTheme);
+            button.setFont(new Font("SansSerif", Font.BOLD, 12));
+            button.setPreferredSize(new Dimension(width, 38));
+            button.setMinimumSize(new Dimension(width, 38));
+            return button;
+        }
+
+        private RoundedButton wizardButton(String text, Color fill, Color hoverFill,
+                                           Color foreground, int width) {
+            RoundedButton button = new RoundedButton(
+                    text, fill, foreground, 10, componentTheme) {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                protected void paintComponent(Graphics graphics) {
+                    Graphics2D g = (Graphics2D) graphics.create();
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                            RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setColor(!isEnabled() ? componentTheme.input()
+                            : getModel().isRollover() ? hoverFill : fill);
+                    g.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+                    g.setFont(getFont());
+                    g.setColor(isEnabled() ? foreground : componentTheme.secondaryText());
+                    java.awt.FontMetrics metrics = g.getFontMetrics();
+                    int x = (getWidth() - metrics.stringWidth(getText())) / 2;
+                    int y = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
+                    g.drawString(getText(), x, y);
+                    g.dispose();
+                }
+            };
+            button.setFont(new Font("SansSerif", Font.BOLD, 12));
+            button.setPreferredSize(new Dimension(width, 38));
+            button.setMinimumSize(new Dimension(width, 38));
+            return button;
+        }
+
+        private void styleScrollPane(JScrollPane scroll) {
+            scroll.setBorder(BorderFactory.createEmptyBorder());
+            scroll.setOpaque(false);
+            scroll.getViewport().setOpaque(false);
+            scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+            JScrollBar vertical = scroll.getVerticalScrollBar();
+            vertical.setUnitIncrement(16);
+            vertical.setPreferredSize(new Dimension(7, 0));
+            vertical.setBorder(BorderFactory.createEmptyBorder());
+            vertical.setOpaque(false);
+            vertical.setUI(new BasicScrollBarUI() {
+                @Override
+                protected void configureScrollBarColors() {
+                    thumbColor = new Color(0xC7BFA9);
+                    trackColor = new Color(0, 0, 0, 0);
+                }
+
+                @Override
+                protected JButton createDecreaseButton(int orientation) {
+                    return zeroSizeScrollButton();
+                }
+
+                @Override
+                protected JButton createIncreaseButton(int orientation) {
+                    return zeroSizeScrollButton();
+                }
+
+                @Override
+                protected void paintThumb(Graphics graphics, JComponent component,
+                                          Rectangle bounds) {
+                    if (bounds.isEmpty() || !scrollbar.isEnabled()) return;
+                    Graphics2D g = (Graphics2D) graphics.create();
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                            RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setColor(isThumbRollover() ? new Color(0xA89F8A)
+                            : new Color(0xC7BFA9));
+                    g.fillRoundRect(bounds.x + 1, bounds.y + 1,
+                            Math.max(1, bounds.width - 2), Math.max(1, bounds.height - 2),
+                            7, 7);
+                    g.dispose();
+                }
+            });
+        }
+
+        private JButton zeroSizeScrollButton() {
+            JButton button = new JButton();
+            button.setPreferredSize(new Dimension(0, 0));
+            button.setMinimumSize(new Dimension(0, 0));
+            button.setMaximumSize(new Dimension(0, 0));
+            return button;
+        }
+
+        private void setPage(int index) {
+            String[] cards = {"CATALOG", "REVIEW", "DETAILS", "RECEIPT"};
+            String[] titles = {"Choose Your Accessories", "Review Your Order",
+                    "Customer & Pickup Details", submittedOrder == null
+                            ? "Official Receipt Slip" : "Order #" + submittedOrder.orderId};
+            String[] subtitles = {
+                "Browse the Finished Goods catalog and add items to your order.",
+                "Verify selected items and quantities before entering customer details.",
+                "Enter customer information and preferred pickup schedule.",
+                "Official Receipt Slip — TOW HITCH BY 5-21"
+            };
+            pageTitle.setText(titles[index]);
+            pageSubtitle.setText(subtitles[index]);
+            stepLabel.setText("STEP " + (index + 1) + " OF " + (index == 3 ? 4 : 3));
+            ((java.awt.CardLayout) pages.getLayout()).show(pages, cards[index]);
+        }
+
+        private void refreshCatalog() {
+            catalogGrid.removeAll();
+            for (InventoryItem item : products) {
+                catalogGrid.add(productCard(item));
+            }
+            if (products.isEmpty()) {
+                JLabel empty = new JLabel("No active Finished Goods are available.");
+                empty.setFont(new Font("SansSerif", Font.PLAIN, 13));
+                empty.setForeground(MUTED);
+                catalogGrid.add(empty);
+            }
+            catalogGrid.revalidate();
+            catalogGrid.repaint();
+        }
+
+        private JPanel productCard(InventoryItem item) {
+            String key = item.itemName.toLowerCase(Locale.ROOT);
+            RoundedPanel card = new RoundedPanel(14);
+            card.setBackground(CARD);
+            card.setLayout(new BorderLayout(0, 7));
+            card.setBorder(BorderFactory.createCompoundBorder(
+                    new RoundedBorder(BORDER, 14),
+                    BorderFactory.createEmptyBorder(9, 10, 10, 10)));
+            card.add(new OrderProductPhotoPanel(productImage(item.itemName),
+                    item.itemName, 76), BorderLayout.NORTH);
+
+            JPanel details = new JPanel();
+            details.setOpaque(false);
+            details.setLayout(new BoxLayout(details, BoxLayout.Y_AXIS));
+            JLabel name = new JLabel(item.itemName);
+            name.setFont(new Font("SansSerif", Font.BOLD, 13));
+            name.setForeground(PRIMARY);
+            name.setToolTipText(item.itemName);
+            name.setAlignmentX(Component.LEFT_ALIGNMENT);
+            details.add(name);
+            details.add(Box.createVerticalStrut(2));
+            JLabel description = new JLabel("<html><div style='width:210px'>"
+                    + escapeHtml(orderProductDescription(item.itemName))
+                    + "</div></html>");
+            description.setFont(new Font("SansSerif", Font.PLAIN, 10));
+            description.setForeground(MUTED);
+            description.setPreferredSize(new Dimension(215, 30));
+            description.setMinimumSize(new Dimension(0, 30));
+            description.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+            description.setToolTipText(orderProductDescription(item.itemName));
+            description.setAlignmentX(Component.LEFT_ALIGNMENT);
+            details.add(description);
+            JLabel price = new JLabel(formatPrice(item.unitPrice));
+            price.setFont(new Font("SansSerif", Font.BOLD, 13));
+            price.setForeground(PRIMARY);
+            price.setAlignmentX(Component.LEFT_ALIGNMENT);
+            details.add(price);
+            details.add(Box.createVerticalStrut(5));
+
+            Integer quantity = cart.get(key);
+            if (quantity == null) {
+                RoundedButton add = wizardButton(
+                        "+ Add to Order", PRIMARY, Color.WHITE, 220);
+                add.setPreferredSize(new Dimension(220, 36));
+                add.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+                add.setAlignmentX(Component.LEFT_ALIGNMENT);
+                add.addActionListener(event -> changeQuantity(key, 1));
+                details.add(add);
+            } else {
+                details.add(quantityControls(key, quantity, 220, 32));
+            }
+            card.add(details, BorderLayout.CENTER);
+            card.setPreferredSize(new Dimension(236, 220));
+            return card;
+        }
+
+        private JPanel quantityControls(String key, int quantity, int width, int height) {
+            JPanel controls = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+            controls.setOpaque(false);
+            controls.setPreferredSize(new Dimension(width, height));
+            controls.setMinimumSize(new Dimension(width, height));
+            controls.setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
+            controls.setAlignmentX(Component.LEFT_ALIGNMENT);
+            controls.add(quantityButton("\u2212",
+                    event -> changeQuantity(key, -1)));
+            JLabel count = new JLabel(Integer.toString(quantity));
+            count.setFont(new Font("SansSerif", Font.BOLD, 13));
+            count.setForeground(PRIMARY);
+            count.setHorizontalAlignment(SwingConstants.CENTER);
+            count.setPreferredSize(new Dimension(38, height));
+            controls.add(count);
+            controls.add(quantityButton("+", event -> changeQuantity(key, 1)));
+            return controls;
+        }
+
+        private RoundedButton quantityButton(String text,
+                                             java.awt.event.ActionListener listener) {
+            RoundedButton button = new RoundedButton(
+                    "", PRIMARY, Color.WHITE, 8, componentTheme) {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                protected void paintComponent(Graphics graphics) {
+                    super.paintComponent(graphics);
+                    Graphics2D g = (Graphics2D) graphics.create();
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                            RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setColor(Color.WHITE);
+                    g.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND,
+                            BasicStroke.JOIN_ROUND));
+                    int centerX = getWidth() / 2;
+                    int centerY = getHeight() / 2;
+                    g.drawLine(centerX - 5, centerY, centerX + 5, centerY);
+                    if ("+".equals(text)) {
+                        g.drawLine(centerX, centerY - 5, centerX, centerY + 5);
+                    }
+                    g.dispose();
+                }
+            };
+            button.setText("");
+            button.setMargin(new Insets(0, 0, 0, 0));
+            button.setPreferredSize(new Dimension(32, 30));
+            button.setMinimumSize(new Dimension(32, 30));
+            button.addActionListener(listener);
+            return button;
+        }
+
+        private JPanel reviewItem(InventoryItem item, int quantity) {
+            String key = item.itemName.toLowerCase(Locale.ROOT);
+            RoundedPanel row = new RoundedPanel(12);
+            row.setBackground(CARD);
+            row.setLayout(new BorderLayout(12, 0));
+            row.setBorder(BorderFactory.createCompoundBorder(
+                    new RoundedBorder(BORDER, 12),
+                    BorderFactory.createEmptyBorder(8, 9, 8, 10)));
+            row.add(new OrderProductPhotoPanel(productImage(item.itemName),
+                    item.itemName, 62), BorderLayout.WEST);
+
+            JPanel description = new JPanel();
+            description.setOpaque(false);
+            description.setLayout(new BoxLayout(description, BoxLayout.Y_AXIS));
+            JLabel name = new JLabel(item.itemName);
+            name.setFont(new Font("SansSerif", Font.BOLD, 13));
+            name.setForeground(PRIMARY);
+            description.add(name);
+            JLabel unitPrice = new JLabel(formatPrice(item.unitPrice) + " each");
+            unitPrice.setFont(new Font("SansSerif", Font.PLAIN, 11));
+            unitPrice.setForeground(MUTED);
+            description.add(unitPrice);
+            description.add(Box.createVerticalStrut(5));
+            description.add(quantityControls(key, quantity, 150, 30));
+            row.add(description, BorderLayout.CENTER);
+
+            JPanel trailing = new JPanel();
+            trailing.setOpaque(false);
+            trailing.setLayout(new BoxLayout(trailing, BoxLayout.Y_AXIS));
+            JLabel subtotal = new JLabel(formatPrice(
+                    item.unitPrice.multiply(BigDecimal.valueOf(quantity))));
+            subtotal.setFont(new Font("SansSerif", Font.BOLD, 13));
+            subtotal.setForeground(PRIMARY);
+            subtotal.setAlignmentX(Component.RIGHT_ALIGNMENT);
+            JButton remove = new JButton("Remove");
+            remove.setFont(new Font("SansSerif", Font.PLAIN, 11));
+            remove.setForeground(new Color(0xA63A3A));
+            remove.setContentAreaFilled(false);
+            remove.setBorderPainted(false);
+            remove.setFocusPainted(false);
+            remove.setAlignmentX(Component.RIGHT_ALIGNMENT);
+            remove.addActionListener(event -> {
+                cart.remove(key);
+                refreshCartViews();
+            });
+            trailing.add(subtotal);
+            trailing.add(Box.createVerticalStrut(7));
+            trailing.add(remove);
+            row.add(trailing, BorderLayout.EAST);
+            row.setPreferredSize(new Dimension(750, 88));
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 88));
+            row.setAlignmentX(Component.LEFT_ALIGNMENT);
+            return row;
+        }
+
+        private void refreshCartViews() {
+            refreshCatalog();
+            refreshReviewItems();
+            BigDecimal total = cartTotal();
+            int count = cartUnitCount();
+            String itemText = count + (count == 1 ? " Item" : " Items");
+            catalogSummary.setText("Order Total: " + formatPrice(total)
+                    + " \u2022 " + itemText);
+            reviewTotal.setText("Order Total: " + formatPrice(total));
+            detailsSummary.setText(itemText);
+            detailsTotal.setText("Total Amount: " + formatPrice(total));
+            if (reviewButton != null) reviewButton.setEnabled(count > 0);
+            if (proceedButton != null) proceedButton.setEnabled(count > 0);
+        }
+
+        private void refreshReviewItems() {
+            reviewItems.removeAll();
+            if (cart.isEmpty()) {
+                JLabel empty = new JLabel("Your order is empty. Add items from the catalog.");
+                empty.setFont(new Font("SansSerif", Font.PLAIN, 13));
+                empty.setForeground(MUTED);
+                reviewItems.add(empty);
+            } else {
+                for (Map.Entry<String, Integer> entry : cart.entrySet()) {
+                    InventoryItem item = productsByKey.get(entry.getKey());
+                    if (item != null) {
+                        reviewItems.add(reviewItem(item, entry.getValue()));
+                        reviewItems.add(Box.createVerticalStrut(8));
+                    }
                 }
             }
-            total.setText("Total: " + formatPrice(sum));
-        };
-        Runnable addOrderLine = () -> {
-            OrderLineInput line = new OrderLineInput(productNames, theme);
-            orderLines.add(line);
-            JPanel row = new JPanel(new BorderLayout(6, 0));
-            row.setOpaque(false);
-            row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
-            line.product.setPreferredSize(new Dimension(210, 32));
-            line.product.setMinimumSize(new Dimension(210, 32));
-            line.product.setMaximumSize(new Dimension(210, 32));
-            line.quantity.setPreferredWidth(105);
-            line.quantity.setPreferredSize(new Dimension(105, 32));
-            line.quantity.setMinimumSize(new Dimension(105, 32));
-            line.quantity.setMaximumSize(new Dimension(105, 32));
-            row.setMinimumSize(new Dimension(0, 32));
-            row.setPreferredSize(new Dimension(357, 32));
-            row.setMaximumSize(new Dimension(357, 48));
-            row.add(line.product);
-            row.add(Box.createHorizontalStrut(8));
-            row.add(line.quantity);
-            row.add(Box.createHorizontalStrut(6));
-            line.deleteButton.setPreferredSize(new Dimension(28, 28));
-            line.deleteButton.setMinimumSize(new Dimension(28, 28));
-            line.deleteButton.setMaximumSize(new Dimension(28, 28));
-            row.add(line.deleteButton);
-            JPanel productEntry = new JPanel();
-            productEntry.setOpaque(false);
-            productEntry.setLayout(new BoxLayout(productEntry, BoxLayout.Y_AXIS));
-            line.product.setAlignmentX(Component.LEFT_ALIGNMENT);
-            line.productError.setAlignmentX(Component.LEFT_ALIGNMENT);
-            productEntry.add(line.productError);
-            JPanel rowGroup = new JPanel();
-            rowGroup.setOpaque(false);
-            rowGroup.setLayout(new BoxLayout(rowGroup, BoxLayout.Y_AXIS));
-            rowGroup.add(row);
-            rowGroup.add(productEntry);
-            rowGroup.add(line.quantityError);
-            line.deleteButton.addActionListener(event -> {
-                if (orderLines.size() <= 1) return;
-                orderLines.remove(line);
-                itemRows.remove(rowGroup);
-                refreshDeleteButtons.run();
-                Dimension rowArea = new Dimension(357,
-                        Math.min(2, orderLines.size()) * 48);
-                itemScroll.setPreferredSize(rowArea);
-                itemScroll.setMinimumSize(rowArea);
-                itemRows.revalidate();
-                itemRows.repaint();
-                orderStep.revalidate();
-                orderStep.repaint();
-                fitOrderStep.run();
-                updateTotal.run();
-            });
-            line.product.getTextField().getDocument().addDocumentListener(
-                    new DocumentListener() {
-                        @Override public void insertUpdate(DocumentEvent event) {
-                            clearValidation(line.productError);
-                            updateTotal.run();
-                        }
-                        @Override public void removeUpdate(DocumentEvent event) {
-                            clearValidation(line.productError);
-                            updateTotal.run();
-                        }
-                        @Override public void changedUpdate(DocumentEvent event) {
-                            clearValidation(line.productError);
-                            updateTotal.run();
-                        }
-                    });
-            line.quantity.getTextField().getDocument().addDocumentListener(
-                    new DocumentListener() {
-                        @Override public void insertUpdate(DocumentEvent event) {
-                            clearValidation(line.quantityError);
-                            updateTotal.run();
-                        }
-                        @Override public void removeUpdate(DocumentEvent event) {
-                            clearValidation(line.quantityError);
-                            updateTotal.run();
-                        }
-                        @Override public void changedUpdate(DocumentEvent event) {
-                            clearValidation(line.quantityError);
-                            updateTotal.run();
-                        }
-                    });
-            itemRows.add(rowGroup);
-            refreshDeleteButtons.run();
-            Dimension rowArea = new Dimension(357, Math.min(2, orderLines.size()) * 48);
-            itemScroll.setPreferredSize(rowArea);
-            itemScroll.setMinimumSize(rowArea);
-            itemRows.revalidate();
-            itemRows.repaint();
-            orderStep.revalidate();
-            orderStep.repaint();
-            fitOrderStep.run();
-        };
-        addItem.addActionListener(event -> addOrderLine.run());
-        addOrderLine.run();
-        steps.add(customerStep, "customer");
-        steps.add(orderStep, "order");
-        Dimension stepSize = new Dimension(420,
-                Math.max(150, customerStep.getPreferredSize().height));
-        steps.setPreferredSize(stepSize);
-        steps.setMinimumSize(stepSize);
-        steps.setMaximumSize(stepSize);
-        steps.setAlignmentX(Component.LEFT_ALIGNMENT);
-        surface.add(steps);
+            reviewItems.revalidate();
+            reviewItems.repaint();
+        }
 
-        JPanel customerActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        customerActions.setOpaque(false);
-        JPanel orderActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        orderActions.setOpaque(false);
-        RoundedButton cancel = new RoundedButton("Cancel", theme.input(), theme.text(), 12, theme);
-        RoundedButton next = new RoundedButton("Next \u2192",
-                theme.primaryButton(), Color.WHITE, 12, theme);
-        cancel.addActionListener(event -> dialog.dispose());
-        next.addActionListener(event -> {
+        private void changeQuantity(String key, int delta) {
+            int current = cart.getOrDefault(key, 0);
+            if (delta < 0 && current <= 1) {
+                cart.remove(key);
+            } else if (delta > 0 && current < MAX_QUANTITY) {
+                cart.put(key, current + 1);
+            } else if (delta < 0) {
+                cart.put(key, current - 1);
+            }
+            refreshCartViews();
+        }
+
+        private BigDecimal cartTotal() {
+            BigDecimal total = BigDecimal.ZERO;
+            for (Map.Entry<String, Integer> entry : cart.entrySet()) {
+                InventoryItem item = productsByKey.get(entry.getKey());
+                if (item != null) {
+                    total = total.add(item.unitPrice.multiply(
+                            BigDecimal.valueOf(entry.getValue())));
+                }
+            }
+            return total;
+        }
+
+        private int cartUnitCount() {
+            long count = 0;
+            for (int quantity : cart.values()) count += quantity;
+            return (int) Math.min(Integer.MAX_VALUE, count);
+        }
+
+        private void showOrderConfirmation(CustomerOrder order) {
+            JDialog confirmation = new JDialog(dialog, "Confirm Your Order",
+                    java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+            confirmation.setUndecorated(true);
+            confirmation.setBackground(new Color(0, 0, 0, 0));
+
+            RoundedPanel card = new RoundedPanel(18);
+            card.setBackground(Color.WHITE);
+            card.setLayout(new BorderLayout(0, 12));
+            card.setBorder(BorderFactory.createCompoundBorder(
+                    new RoundedBorder(new Color(0xDDD7CC), 18),
+                    BorderFactory.createEmptyBorder(22, 24, 20, 24)));
+            JLabel title = new JLabel("Confirm Your Order");
+            title.setFont(new Font("SansSerif", Font.BOLD, 22));
+            title.setForeground(PRIMARY);
+            card.add(title, BorderLayout.NORTH);
+
+            JPanel summary = new JPanel();
+            summary.setOpaque(false);
+            summary.setLayout(new BoxLayout(summary, BoxLayout.Y_AXIS));
+            addWizardSummaryRow(summary, "Customer Name", order.customerName, PRIMARY);
+            addWizardSummaryRow(summary, "Contact Number", order.contactNumber, PRIMARY);
+            addWizardSummaryRow(summary, "Preferred Pickup Date", order.pickupDate, PRIMARY);
+            addWizardSummaryRow(summary, "Payment Method", "Cash (Pay on Pickup)", PRIMARY);
+            JLabel itemsTitle = new JLabel("Order Items");
+            itemsTitle.setFont(new Font("SansSerif", Font.BOLD, 13));
+            itemsTitle.setForeground(PRIMARY);
+            itemsTitle.setBorder(BorderFactory.createEmptyBorder(10, 0, 5, 0));
+            summary.add(itemsTitle);
+            JPanel items = new JPanel();
+            items.setOpaque(false);
+            items.setLayout(new BoxLayout(items, BoxLayout.Y_AXIS));
+            for (OrderItem item : order.orderItems) {
+                JPanel row = new JPanel(new BorderLayout(12, 0));
+                row.setOpaque(false);
+                row.setBorder(BorderFactory.createEmptyBorder(5, 0, 5, 0));
+                JLabel name = new JLabel(item.quantity + " × " + item.productName);
+                name.setFont(new Font("SansSerif", Font.PLAIN, 12));
+                name.setForeground(PRIMARY);
+                JLabel amount = new JLabel(formatPrice(item.getSubtotal()));
+                amount.setFont(new Font("SansSerif", Font.BOLD, 12));
+                amount.setForeground(PRIMARY);
+                row.add(name, BorderLayout.CENTER);
+                row.add(amount, BorderLayout.EAST);
+                items.add(row);
+            }
+            JScrollPane itemScroll = new JScrollPane(items);
+            styleScrollPane(itemScroll);
+            itemScroll.setPreferredSize(new Dimension(470, 140));
+            itemScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 140));
+            itemScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+            summary.add(itemScroll);
+            JPanel total = new JPanel(new BorderLayout());
+            total.setOpaque(false);
+            total.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(1, 0, 0, 0, BORDER),
+                    BorderFactory.createEmptyBorder(10, 0, 2, 0)));
+            JLabel totalLabel = new JLabel("Total Amount");
+            totalLabel.setFont(new Font("SansSerif", Font.BOLD, 15));
+            totalLabel.setForeground(EMERALD);
+            JLabel totalAmount = new JLabel(formatPrice(order.getTotalAmount()));
+            totalAmount.setFont(new Font("SansSerif", Font.BOLD, 16));
+            totalAmount.setForeground(EMERALD);
+            total.add(totalLabel, BorderLayout.WEST);
+            total.add(totalAmount, BorderLayout.EAST);
+            summary.add(total);
+            card.add(summary, BorderLayout.CENTER);
+
+            JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+            actions.setOpaque(false);
+            RoundedButton cancel = wizardButton("Cancel", CANVAS, PRIMARY, 120);
+            cancel.addActionListener(event -> confirmation.dispose());
+            RoundedButton confirm = wizardButton(
+                    "Confirm Order", PRIMARY, Color.WHITE, 150);
+            confirm.addActionListener(event -> {
+                if (onSubmit.test(Collections.singletonList(order))) {
+                    submittedOrder = order;
+                    pages.add(buildReceiptPage(order), "RECEIPT");
+                    setPage(3);
+                    confirmation.dispose();
+                }
+            });
+            actions.add(cancel);
+            actions.add(confirm);
+            card.add(actions, BorderLayout.SOUTH);
+
+            JPanel root = new JPanel(new GridBagLayout());
+            root.setOpaque(false);
+            root.add(card);
+            confirmation.setContentPane(root);
+            confirmation.setSize(560, 560);
+            confirmation.setLocationRelativeTo(dialog);
+            confirmation.getRootPane().setDefaultButton(confirm);
+            confirmation.setVisible(true);
+        }
+
+        private void addWizardSummaryRow(JPanel parent, String label, String value,
+                                         Color valueColor) {
+            JPanel row = new JPanel(new BorderLayout(12, 0));
+            row.setOpaque(false);
+            row.setBorder(BorderFactory.createEmptyBorder(4, 0, 4, 0));
+            JLabel caption = new JLabel(label);
+            caption.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            caption.setForeground(MUTED);
+            JLabel content = new JLabel(value);
+            content.setFont(new Font("SansSerif", Font.BOLD, 12));
+            content.setForeground(valueColor);
+            row.add(caption, BorderLayout.WEST);
+            row.add(content, BorderLayout.EAST);
+            row.setAlignmentX(Component.LEFT_ALIGNMENT);
+            parent.add(row);
+        }
+
+        private JPanel buildReceiptPage(CustomerOrder order) {
+            JPanel page = new JPanel(new BorderLayout(0, 10));
+            page.setOpaque(false);
+            RoundedPanel slip = new RoundedPanel(14);
+            slip.setBackground(Color.WHITE);
+            slip.setLayout(new BoxLayout(slip, BoxLayout.Y_AXIS));
+            slip.setBorder(BorderFactory.createCompoundBorder(
+                    new RoundedBorder(BORDER, 14),
+                    BorderFactory.createEmptyBorder(18, 36, 16, 36)));
+            JLabel brand = new JLabel("TOW HITCH BY 5-21", SwingConstants.CENTER);
+            brand.setFont(new Font("SansSerif", Font.BOLD, 15));
+            brand.setForeground(PRIMARY);
+            brand.setAlignmentX(Component.CENTER_ALIGNMENT);
+            brand.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                    brand.getPreferredSize().height));
+            slip.add(brand);
+            JLabel orderNumber = new JLabel("Order #" + order.orderId, SwingConstants.CENTER);
+            orderNumber.setFont(new Font("SansSerif", Font.BOLD, 28));
+            orderNumber.setForeground(PRIMARY);
+            orderNumber.setAlignmentX(Component.CENTER_ALIGNMENT);
+            orderNumber.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                    orderNumber.getPreferredSize().height));
+            slip.add(orderNumber);
+            JLabel reference = new JLabel(
+                    "Please take a photo of this order slip for pickup reference",
+                    SwingConstants.CENTER);
+            reference.setFont(new Font("SansSerif", Font.PLAIN, 11));
+            reference.setForeground(MUTED);
+            reference.setAlignmentX(Component.CENTER_ALIGNMENT);
+            reference.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                    reference.getPreferredSize().height));
+            slip.add(reference);
+            slip.add(Box.createVerticalStrut(12));
+            JPanel details = new JPanel();
+            details.setOpaque(false);
+            details.setLayout(new BoxLayout(details, BoxLayout.Y_AXIS));
+            addWizardSummaryRow(details, "Customer Name", order.customerName, PRIMARY);
+            addWizardSummaryRow(details, "Contact Number", order.contactNumber, PRIMARY);
+            addWizardSummaryRow(details, "Preferred Pickup Date", order.pickupDate, PRIMARY);
+            addWizardSummaryRow(details, "Payment Method", "Cash (Pay on Pickup)", PRIMARY);
+            details.setAlignmentX(Component.LEFT_ALIGNMENT);
+            details.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                    details.getPreferredSize().height));
+            slip.add(details);
+            slip.add(Box.createVerticalStrut(10));
+            JLabel itemHeading = new JLabel("Order Items");
+            itemHeading.setFont(new Font("SansSerif", Font.BOLD, 13));
+            itemHeading.setForeground(PRIMARY);
+            itemHeading.setAlignmentX(Component.LEFT_ALIGNMENT);
+            itemHeading.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                    itemHeading.getPreferredSize().height));
+            slip.add(itemHeading);
+
+            JPanel items = new JPanel();
+            items.setOpaque(false);
+            items.setLayout(new BoxLayout(items, BoxLayout.Y_AXIS));
+            for (OrderItem item : order.orderItems) {
+                JPanel row = new JPanel(new BorderLayout(12, 0));
+                row.setOpaque(false);
+                row.setBorder(BorderFactory.createEmptyBorder(5, 0, 5, 0));
+                JLabel name = new JLabel(item.quantity + " × " + item.productName);
+                name.setFont(new Font("SansSerif", Font.PLAIN, 12));
+                name.setForeground(PRIMARY);
+                JLabel amount = new JLabel(formatPrice(item.getSubtotal()));
+                amount.setFont(new Font("SansSerif", Font.BOLD, 12));
+                amount.setForeground(PRIMARY);
+                row.add(name, BorderLayout.CENTER);
+                row.add(amount, BorderLayout.EAST);
+                items.add(row);
+            }
+            items.setAlignmentX(Component.LEFT_ALIGNMENT);
+            items.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                    items.getPreferredSize().height));
+            slip.add(items);
+            JPanel total = new JPanel(new BorderLayout());
+            total.setOpaque(false);
+            total.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(1, 0, 0, 0, BORDER),
+                    BorderFactory.createEmptyBorder(10, 0, 2, 0)));
+            JLabel totalLabel = new JLabel("Total Amount");
+            totalLabel.setFont(new Font("SansSerif", Font.BOLD, 16));
+            totalLabel.setForeground(EMERALD);
+            JLabel totalAmount = new JLabel(formatPrice(order.getTotalAmount()));
+            totalAmount.setFont(new Font("SansSerif", Font.BOLD, 17));
+            totalAmount.setForeground(EMERALD);
+            total.add(totalLabel, BorderLayout.WEST);
+            total.add(totalAmount, BorderLayout.EAST);
+            total.setAlignmentX(Component.LEFT_ALIGNMENT);
+            total.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                    total.getPreferredSize().height));
+            slip.add(total);
+            JScrollPane scroll = new JScrollPane(slip);
+            styleScrollPane(scroll);
+            page.add(scroll, BorderLayout.CENTER);
+
+            JPanel footer = wizardFooter(page);
+            RoundedButton done = wizardButton("Done / Close", PRIMARY, Color.WHITE, 145);
+            done.addActionListener(event -> dialog.dispose());
+            footer.add(done, BorderLayout.EAST);
+            return page;
+        }
+
+        private void placeOrder() {
             boolean valid = true;
-            if (customer.getText().trim().isEmpty()) {
-                showValidation(customerError, "Please enter customer name");
+            String name = customerName.getText().trim();
+            String contact = contactNumber.getText().trim();
+            String dateText = pickupDate.getText().trim();
+            if (name.isEmpty()) {
+                showValidation(nameError, "Please enter customer name.");
+                valid = false;
+            }
+            if (contact.isEmpty()) {
+                showValidation(contactError, "Please enter contact number.");
                 valid = false;
             } else {
-                clearValidation(customerError);
+                String normalizedContact = contact.replaceAll("[\\s()-]", "");
+                if (!normalizedContact.matches("09[0-9]{9}")
+                        && !normalizedContact.matches("\\+639[0-9]{9}")) {
+                    showValidation(contactError,
+                            "Enter a valid Philippine mobile number.");
+                    valid = false;
+                }
             }
-            if (contact.getText().trim().isEmpty()) {
-                showValidation(contactError, "Please enter contact number");
-                valid = false;
-            } else {
-                clearValidation(contactError);
-            }
-            if (!valid) return;
-            heading.setText(customer.getText().trim() + " (Customer)");
-            cardLayout.show(steps, "order");
-            Dimension orderSize = new Dimension(520,
-                    Math.max(161, orderStep.getPreferredSize().height));
-            steps.setPreferredSize(orderSize);
-            steps.setMinimumSize(orderSize);
-            steps.setMaximumSize(orderSize);
-            customerActions.setVisible(false);
-            orderActions.setVisible(true);
-            dialog.pack();
-            dialog.setLocationRelativeTo(parent);
-        });
-        customerActions.add(cancel);
-        customerActions.add(next);
-        RoundedButton back = new RoundedButton("\u2190 Back", theme.input(), theme.text(), 12, theme);
-        RoundedButton place = new RoundedButton("Place Order",
-                theme.primaryButton(), Color.WHITE, 12, theme);
-        back.addActionListener(event -> {
-            cardLayout.show(steps, "customer");
-            Dimension customerSize = new Dimension(420,
-                    Math.max(150, customerStep.getPreferredSize().height));
-            steps.setPreferredSize(customerSize);
-            steps.setMinimumSize(customerSize);
-            steps.setMaximumSize(customerSize);
-            heading.setText("New Customer Order");
-            orderActions.setVisible(false);
-            customerActions.setVisible(true);
-            dialog.pack();
-            dialog.setLocationRelativeTo(parent);
-        });
-        place.addActionListener(event -> {
-            String pickupDate = pickup.getText().trim();
-            boolean valid = true;
             try {
-                LocalDate.parse(pickupDate);
-            } catch (java.time.format.DateTimeParseException e) {
-                showValidation(pickupError, "Enter pickup date as YYYY-MM-DD");
-                valid = false;
-            }
-            if (pickupDate.isEmpty()) {
-                showValidation(pickupError, "Enter pickup date as YYYY-MM-DD");
-                valid = false;
-            } else if (valid) {
-                clearValidation(pickupError);
-            }
-            for (OrderLineInput line : orderLines) {
-                String product = line.product.getText().trim();
-                if (!prices.containsKey(product.toLowerCase(Locale.ROOT))) {
-                    showValidation(line.productError, "Please select a product");
+                LocalDate date = LocalDate.parse(dateText);
+                if (date.isBefore(LocalDate.now())) {
+                    showValidation(pickupError, "Pickup date cannot be in the past.");
                     valid = false;
                 } else {
-                    clearValidation(line.productError);
+                    clearValidation(pickupError);
                 }
-                try {
-                    if (line.quantity.getValue() < 1) {
-                        showValidation(line.quantityError, "Quantity must be at least 1");
-                        valid = false;
-                    } else {
-                        clearValidation(line.quantityError);
-                    }
-                } catch (IllegalArgumentException e) {
-                    showValidation(line.quantityError, "Enter a valid quantity");
-                    valid = false;
-                }
+            } catch (java.time.format.DateTimeParseException e) {
+                showValidation(pickupError, "Enter pickup date as YYYY-MM-DD.");
+                valid = false;
             }
-            if (!valid || orderLines.isEmpty()) return;
+            if (cart.isEmpty()) {
+                javax.swing.JOptionPane.showMessageDialog(dialog,
+                        "Add at least one product to the order.",
+                        "Order Items Required", javax.swing.JOptionPane.WARNING_MESSAGE);
+                valid = false;
+            }
+            if (!valid) return;
 
             List<OrderItem> submittedItems = new ArrayList<>();
-            for (OrderLineInput line : orderLines) {
-                String product = line.product.getText().trim();
-                BigDecimal price = prices.get(product.toLowerCase(Locale.ROOT));
-                int count = line.quantity.getValue();
-                submittedItems.add(new OrderItem(product, count, price));
+            for (Map.Entry<String, Integer> entry : cart.entrySet()) {
+                InventoryItem item = productsByKey.get(entry.getKey());
+                if (item != null) {
+                    submittedItems.add(new OrderItem(item.itemName, entry.getValue(),
+                            item.unitPrice));
+                }
             }
-            List<CustomerOrder> orders = Collections.singletonList(new CustomerOrder(
-                    "CO-" + UUID.randomUUID().toString().substring(0, 8)
-                            .toUpperCase(Locale.ROOT),
-                    LocalDateTime.now().toString(), customer.getText().trim(),
-                    submittedItems, contact.getText().trim(), pickupDate,
-                    orderType.getText().trim(), "PENDING", ""));
-            if (onSubmit.test(orders)) dialog.dispose();
-        });
-        orderActions.add(back);
-        orderActions.add(place);
-        orderActions.setVisible(false);
-        surface.add(javax.swing.Box.createVerticalStrut(6));
-        surface.add(customerActions);
-        surface.add(orderActions);
-        JPanel root = new JPanel(new BorderLayout());
-        root.setOpaque(false);
-        root.setBorder(BorderFactory.createEmptyBorder());
-        root.add(surface, BorderLayout.CENTER);
-        dialog.setContentPane(root);
-        dialog.pack();
-        dialog.setLocationRelativeTo(parent);
-        dialog.setVisible(true);
+            String orderId;
+            try {
+                orderId = nextCustomerOrderId();
+            } catch (IOException e) {
+                javax.swing.JOptionPane.showMessageDialog(dialog,
+                        "Could not create the order: " + e.getMessage(),
+                        "Order Creation Failed", javax.swing.JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            CustomerOrder order = new CustomerOrder(orderId,
+                    LocalDateTime.now().toString(), name, submittedItems,
+                    contact, dateText, "Walk-In", "PENDING", vehicleNotes.getText().trim());
+            showOrderConfirmation(order);
+        }
+
+        private BufferedImage productImage(String productName) {
+            String key = productName.toLowerCase(Locale.ROOT);
+            if (productImages.containsKey(key)) return productImages.get(key);
+            String baseName = orderProductImageBaseName(productName);
+            if (baseName == null) {
+                productImages.put(key, null);
+                return null;
+            }
+            String[] extensions = {".png", ".jpg", ".jpeg", ".webp", ".jfif"};
+            Path workingDirectory = Paths.get("").toAbsolutePath();
+            Path[] roots = {
+                workingDirectory,
+                workingDirectory.resolve("resources"),
+                workingDirectory.resolve("images"),
+                workingDirectory.resolve("assets"),
+                workingDirectory.resolve("src").resolve("main").resolve("resources")
+            };
+            for (Path root : roots) {
+                for (String extension : extensions) {
+                    Path candidate = root.resolve(baseName + extension);
+                    if (!Files.isRegularFile(candidate)) continue;
+                    try {
+                        BufferedImage image = ImageIO.read(candidate.toFile());
+                        if (image != null) {
+                            BufferedImage trimmed = trimProductImage(image);
+                            productImages.put(key, trimmed);
+                            return trimmed;
+                        }
+                    } catch (IOException e) {
+                        System.err.println("Unable to read product image " + candidate + ": "
+                                + e.getMessage());
+                    }
+                }
+            }
+            productImages.put(key, null);
+            return null;
+        }
+
+        private BufferedImage trimProductImage(BufferedImage source) {
+            BufferedImage prepared = new BufferedImage(source.getWidth(), source.getHeight(),
+                    BufferedImage.TYPE_INT_ARGB);
+            int minX = prepared.getWidth();
+            int minY = prepared.getHeight();
+            int maxX = -1;
+            int maxY = -1;
+            for (int y = 0; y < prepared.getHeight(); y++) {
+                for (int x = 0; x < prepared.getWidth(); x++) {
+                    int pixel = source.getRGB(x, y);
+                    int alpha = (pixel >>> 24) & 0xFF;
+                    int red = (pixel >>> 16) & 0xFF;
+                    int green = (pixel >>> 8) & 0xFF;
+                    int blue = pixel & 0xFF;
+                    if (red > 235 && green > 235 && blue > 235) alpha = 0;
+                    prepared.setRGB(x, y, (alpha << 24) | (pixel & 0x00FFFFFF));
+                    if (alpha > 8) {
+                        minX = Math.min(minX, x);
+                        minY = Math.min(minY, y);
+                        maxX = Math.max(maxX, x);
+                        maxY = Math.max(maxY, y);
+                    }
+                }
+            }
+            if (maxX < minX || maxY < minY) return prepared;
+            minX = Math.max(0, minX - 6);
+            minY = Math.max(0, minY - 6);
+            maxX = Math.min(prepared.getWidth() - 1, maxX + 6);
+            maxY = Math.min(prepared.getHeight() - 1, maxY + 6);
+            int width = maxX - minX + 1;
+            int height = maxY - minY + 1;
+            if (width == prepared.getWidth() && height == prepared.getHeight()) {
+                return prepared;
+            }
+            BufferedImage trimmed = new BufferedImage(width, height,
+                    BufferedImage.TYPE_INT_ARGB);
+            Graphics2D graphics = trimmed.createGraphics();
+            graphics.drawImage(prepared, -minX, -minY, null);
+            graphics.dispose();
+            return trimmed;
+        }
+
+        private static String orderProductImageBaseName(String productName) {
+            switch (productName.toLowerCase(Locale.ROOT)) {
+                case "bike rack": return "bikerack_image";
+                case "cargo basket": return "cargobasket_image";
+                case "clamp": return "clamp_image";
+                case "hitch accessories": return "hitchaccessories_image";
+                case "hitch ball assembly": return "hitchballassembly_image";
+                case "motor rack carrier": return "motorrackcarrier_image";
+                case "trailer": return "trailer_image";
+                default: return null;
+            }
+        }
+
+        private static String orderProductDescription(String productName) {
+            switch (productName) {
+                case "Hitch Accessories":
+                    return "Includes Hitch Pin & Clip, Hitch Lock, Ball Mount, Hitch Adapter, and Hitch Cover.";
+                case "Cargo Basket":
+                    return "Powder-coated steel rear cargo carrier for extra luggage and travel gear.";
+                case "Bike Rack":
+                    return "Sturdy hitch-mounted carrier built to safely transport multiple bicycles on trips.";
+                case "Trailer":
+                    return "Custom-fabricated steel utility trailer engineered for heavy hauling and long-distance towing.";
+                case "Motor Rack Carrier":
+                    return "Reinforced steel motorcycle carrier with loading ramp for SUVs and pickup trucks.";
+                case "Clamp":
+                    return "Anti-rattle steel hitch clamp that eliminates wobble and noise while towing.";
+                case "Hitch Ball Assembly":
+                    return "Complete heavy-duty ball mount and tow ball set for trailer coupling.";
+                default:
+                    return "Custom-fabricated automotive towing and cargo accessory by Tow Hitch by 5-21.";
+            }
+        }
+
+        private static String escapeHtml(String text) {
+            return text.replace("&", "&amp;").replace("<", "&lt;")
+                    .replace(">", "&gt;").replace("\"", "&quot;");
+        }
     }
 
-    private static JLabel addWizardField(JPanel parent, String label, JComponent input,
-                                         ThemeController theme) {
-        JPanel group = new JPanel();
-        group.setOpaque(false);
-        group.setLayout(new BoxLayout(group, BoxLayout.Y_AXIS));
-        JPanel row = new JPanel(new BorderLayout(12, 0));
-        row.setOpaque(false);
-        row.setBorder(BorderFactory.createEmptyBorder(3, 0, 3, 0));
-        JLabel caption = new JLabel(label);
-        caption.setFont(FONT_BODY);
-        caption.setForeground(theme.secondaryText());
-        caption.setPreferredSize(new Dimension(160, 32));
-        row.add(caption, BorderLayout.WEST);
-        Dimension inputSize = new Dimension(240, 32);
-        input.setPreferredSize(inputSize);
-        input.setMinimumSize(inputSize);
-        input.setMaximumSize(inputSize);
-        row.add(input, BorderLayout.CENTER);
-        row.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JLabel validation = createWizardValidationLabel();
-        validation.setBorder(BorderFactory.createEmptyBorder(0, 172, 0, 0));
-        group.add(row);
-        group.add(validation);
-        group.setPreferredSize(new Dimension(420, 53));
-        group.setMaximumSize(new Dimension(Integer.MAX_VALUE, 53));
-        group.setAlignmentX(Component.LEFT_ALIGNMENT);
-        parent.add(group);
-        return validation;
+    private static final class OrderProductPhotoPanel extends JPanel {
+        private static final long serialVersionUID = 1L;
+        private final BufferedImage image;
+        private final String fallbackLabel;
+
+        private OrderProductPhotoPanel(BufferedImage image, String fallbackLabel, int height) {
+            this.image = image;
+            this.fallbackLabel = fallbackLabel;
+            setOpaque(false);
+            setPreferredSize(new Dimension(200, height));
+            setMinimumSize(new Dimension(120, height));
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setColor(new Color(0xEFECE4));
+            g.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
+            g.setColor(new Color(0xE2DDD3));
+            g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 16, 16);
+            if (image != null) {
+                Graphics2D imageGraphics = (Graphics2D) g.create();
+                imageGraphics.clip(new RoundRectangle2D.Double(
+                        1, 1, getWidth() - 2, getHeight() - 2, 14, 14));
+                double scale = Math.min((double) (getWidth() - 8) / image.getWidth(),
+                        (double) (getHeight() - 8) / image.getHeight());
+                int width = Math.max(1, (int) Math.round(image.getWidth() * scale));
+                int imageHeight = Math.max(1, (int) Math.round(image.getHeight() * scale));
+                imageGraphics.drawImage(image, (getWidth() - width) / 2,
+                        (getHeight() - imageHeight) / 2, width, imageHeight, null);
+                imageGraphics.dispose();
+            } else {
+                g.setColor(new Color(0xB8B1A5));
+                g.setFont(new Font("SansSerif", Font.PLAIN, 10));
+                FontMetrics metrics = g.getFontMetrics();
+                g.drawString(fallbackLabel,
+                        Math.max(4, (getWidth() - metrics.stringWidth(fallbackLabel)) / 2),
+                        getHeight() / 2 + metrics.getAscent() / 2);
+            }
+            g.dispose();
+        }
+    }
+
+    private static String nextCustomerOrderId() throws IOException {
+        int maximum = 0;
+        for (CustomerOrder order : loadCustomerOrders()) {
+            if (!order.orderId.startsWith("CO-")) continue;
+            try {
+                maximum = Math.max(maximum,
+                        Integer.parseInt(order.orderId.substring(3)));
+            } catch (NumberFormatException ignored) {
+                // Ignore non-sequential order identifiers.
+            }
+        }
+        if (maximum == Integer.MAX_VALUE) {
+            throw new IOException("No customer order identifiers remain.");
+        }
+        return String.format(Locale.ROOT, "CO-%03d", maximum + 1);
     }
 
     private static JLabel createWizardValidationLabel() {
@@ -1463,24 +2890,6 @@ public final class TowHitchCore {
         });
     }
 
-    private static final class OrderLineInput {
-        final SearchableItemDropdown product;
-        final RoundedBorder.QuantityStepper quantity;
-        final JLabel productError;
-        final JLabel quantityError;
-        final JButton deleteButton;
-
-        OrderLineInput(List<String> products, ThemeController theme) {
-            product = new SearchableItemDropdown(
-                    products, "", "Enter Product Order", theme);
-            quantity = new RoundedBorder.QuantityStepper(1, 1, 1000000, theme);
-            productError = createWizardValidationLabel();
-            quantityError = createWizardValidationLabel();
-            quantityError.setPreferredSize(new Dimension(92, 15));
-            deleteButton = new TrashIconButton(theme, 28);
-        }
-    }
-
     private static void addOrderSummaryRow(JPanel parent, String label, String value,
                                           ThemeController theme) {
         JPanel row = new JPanel(new BorderLayout(8, 0));
@@ -1493,6 +2902,23 @@ public final class TowHitchCore {
                 ? "Not scheduled" : value);
         content.setFont(new Font("SansSerif", Font.BOLD, 12));
         content.setForeground(theme.text());
+        row.add(key, BorderLayout.WEST);
+        row.add(content, BorderLayout.EAST);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        parent.add(row);
+    }
+
+    private static void addOrderSlipSummaryRow(JPanel parent, String label, String value) {
+        JPanel row = new JPanel(new BorderLayout(8, 0));
+        row.setOpaque(false);
+        row.setBorder(BorderFactory.createEmptyBorder(4, 0, 4, 0));
+        JLabel key = new JLabel(label);
+        key.setFont(FONT_BODY);
+        key.setForeground(new Color(0x7F7A75));
+        JLabel content = new JLabel(value == null || value.trim().isEmpty()
+                ? "Not scheduled" : value);
+        content.setFont(new Font("SansSerif", Font.BOLD, 12));
+        content.setForeground(new Color(0x1C1B19));
         row.add(key, BorderLayout.WEST);
         row.add(content, BorderLayout.EAST);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -2084,10 +3510,18 @@ public final class TowHitchCore {
         public final int minAlert;
         public final String extraData;
         public final String deletedBy;
+        public final String deletedByUsername;
         public final String deletedAtIso;
 
         public TrashEntry(String id, String category, String itemName, int quantity,
                           int minAlert, String extraData, String deletedBy, String deletedAtIso) {
+            this(id, category, itemName, quantity, minAlert, extraData, deletedBy, "",
+                    deletedAtIso);
+        }
+
+        public TrashEntry(String id, String category, String itemName, int quantity,
+                          int minAlert, String extraData, String deletedBy,
+                          String deletedByUsername, String deletedAtIso) {
             this.id = id;
             this.category = category;
             this.itemName = itemName;
@@ -2095,6 +3529,7 @@ public final class TowHitchCore {
             this.minAlert = minAlert;
             this.extraData = extraData == null ? "" : extraData;
             this.deletedBy = deletedBy;
+            this.deletedByUsername = deletedByUsername == null ? "" : deletedByUsername;
             this.deletedAtIso = deletedAtIso;
         }
     }
@@ -2111,12 +3546,13 @@ public final class TowHitchCore {
                 continue;
             }
             String[] fields = line.split("\\t", -1);
-            if (fields.length != 8) {
+            if (fields.length != 8 && fields.length != 9) {
                 System.err.println("Ignoring malformed trash data at line " + (lineNumber + 1) + ".");
                 continue;
             }
             try {
-                LocalDateTime deletedAt = LocalDateTime.parse(fields[7]);
+                int deletedAtIndex = fields.length == 9 ? 8 : 7;
+                LocalDateTime deletedAt = LocalDateTime.parse(fields[deletedAtIndex]);
                 if (ChronoUnit.DAYS.between(deletedAt, now) >= 30) {
                     purged = true;
                     continue;
@@ -2128,7 +3564,8 @@ public final class TowHitchCore {
                     throw new IllegalArgumentException("Invalid trash entry.");
                 }
                 entries.add(new TrashEntry(fields[0], fields[1], fields[2], quantity, minAlert,
-                        fields[5], fields[6], fields[7]));
+                        fields[5], fields[6], fields.length == 9 ? fields[7] : "",
+                        fields[deletedAtIndex]));
             } catch (RuntimeException e) {
                 System.err.println("Ignoring invalid trash data at line " + (lineNumber + 1) + ".");
             }
@@ -2151,7 +3588,8 @@ public final class TowHitchCore {
                 for (TrashEntry entry : entries) {
                     writer.write(entry.id + "\t" + entry.category + "\t" + entry.itemName + "\t"
                             + entry.quantity + "\t" + entry.minAlert + "\t" + entry.extraData + "\t"
-                            + entry.deletedBy + "\t" + entry.deletedAtIso);
+                            + entry.deletedBy + "\t" + entry.deletedByUsername + "\t"
+                            + entry.deletedAtIso);
                     writer.newLine();
                 }
             }
@@ -2172,17 +3610,164 @@ public final class TowHitchCore {
     public static synchronized void addToTrash(String category, String itemName, int quantity,
                                                 int minAlert, String extraData, String deletedBy)
             throws IOException {
+        addToTrash(category, itemName, quantity, minAlert, extraData, deletedBy, "");
+    }
+
+    public static synchronized void addToTrash(String category, String itemName, int quantity,
+                                                int minAlert, String extraData, String deletedBy,
+                                                String deletedByUsername) throws IOException {
         List<TrashEntry> entries = loadTrash();
         String timestamp = LocalDateTime.now().toString();
         entries.add(new TrashEntry(UUID.randomUUID().toString(), category, itemName, quantity,
-                minAlert, extraData, deletedBy, timestamp));
+                minAlert, extraData, deletedBy, deletedByUsername, timestamp));
         saveTrash(entries);
+    }
+
+    public static boolean trashEntryBelongsToAccount(TrashEntry entry, String username,
+                                                     String displayName) {
+        if (entry == null) return false;
+        String accountUsername = username == null ? "" : username.trim();
+        String accountDisplayName = displayName == null ? "" : displayName.trim();
+        String deletedByUsername = entry.deletedByUsername == null
+                ? "" : entry.deletedByUsername.trim();
+        if (!deletedByUsername.isEmpty()) {
+            return !accountUsername.isEmpty()
+                    && deletedByUsername.equalsIgnoreCase(accountUsername);
+        }
+        return sameHistoryAccount(entry.deletedBy, accountUsername, accountDisplayName);
     }
 
     public static synchronized void removeFromTrash(String id) throws IOException {
         List<TrashEntry> entries = loadTrash();
         entries.removeIf(entry -> entry.id.equals(id));
         saveTrash(entries);
+    }
+
+    public static synchronized void restoreTrashEntries(
+            Set<String> ids, String actorUsername, String actorDisplayName) throws IOException {
+        if (ids == null || ids.isEmpty()) {
+            throw new IllegalArgumentException("Select at least one trash item to restore.");
+        }
+        List<TrashEntry> trash = loadTrash();
+        List<TrashEntry> selected = new ArrayList<>();
+        for (TrashEntry entry : trash) {
+            if (ids.contains(entry.id)) selected.add(entry);
+        }
+        if (selected.size() != ids.size()) {
+            throw new IllegalArgumentException("One or more selected trash items are no longer available.");
+        }
+        requireTrashAccountOwnership(selected, actorUsername, actorDisplayName);
+
+        List<InventoryItem> inventory = loadInventory();
+        Map<String, List<BOMItem>> bom = loadBOM();
+        Set<String> restoreKeys = new HashSet<>();
+        for (TrashEntry entry : selected) {
+            String type = "F".equals(entry.category) ? "F"
+                    : "U".equals(entry.category) ? "U" : "R";
+            String key = type + "\u0000" + entry.itemName.toLowerCase(Locale.ROOT);
+            if (!restoreKeys.add(key)) {
+                throw new IllegalArgumentException(
+                        "The selection contains duplicate items that cannot be restored together.");
+            }
+            for (InventoryItem current : inventory) {
+                if (current.type.equals(type)
+                        && current.itemName.equalsIgnoreCase(entry.itemName)) {
+                    throw new IllegalArgumentException(
+                            "An item named " + entry.itemName + " already exists in inventory.");
+                }
+            }
+        }
+
+        List<InventoryItem> updatedInventory = new ArrayList<>(inventory);
+        Map<TrashEntry, String[]> restoreData = new LinkedHashMap<>();
+        for (TrashEntry entry : selected) {
+            String type = "F".equals(entry.category) ? "F"
+                    : "U".equals(entry.category) ? "U" : "R";
+            String[] lines = entry.extraData.isEmpty() ? new String[0]
+                    : new String(Base64.getDecoder().decode(entry.extraData),
+                            StandardCharsets.UTF_8).split("\\n");
+            BigDecimal price = BigDecimal.ZERO;
+            if ("F".equals(type) && lines.length > 0
+                    && lines[0].startsWith("PRODUCT\t")) {
+                price = new BigDecimal(lines[0].substring("PRODUCT\t".length()));
+            }
+            updatedInventory.add(new InventoryItem(type, entry.itemName,
+                    entry.quantity, entry.minAlert, price));
+            restoreData.put(entry, lines);
+        }
+
+        for (Map.Entry<TrashEntry, String[]> saved : restoreData.entrySet()) {
+            TrashEntry entry = saved.getKey();
+            String type = "F".equals(entry.category) ? "F"
+                    : "U".equals(entry.category) ? "U" : "R";
+            String[] lines = saved.getValue();
+            if ("F".equals(type) && lines.length > 0
+                    && lines[0].startsWith("PRODUCT\t")) {
+                List<BOMItem> recipe = new ArrayList<>();
+                for (int i = 1; i < lines.length; i++) {
+                    String[] fields = lines[i].split("\\t", -1);
+                    if (fields.length == 2) {
+                        recipe.add(new BOMItem(fields[0], Integer.parseInt(fields[1])));
+                    }
+                }
+                bom.put(entry.itemName, recipe);
+            } else if (!"F".equals(type) && lines.length > 0
+                    && "RAW".equals(lines[0])) {
+                for (int i = 1; i < lines.length; i++) {
+                    String[] fields = lines[i].split("\\t", -1);
+                    if (fields.length == 2) {
+                        bom.computeIfAbsent(fields[0], ignored -> new ArrayList<>())
+                                .add(new BOMItem(entry.itemName, Integer.parseInt(fields[1])));
+                    }
+                }
+            }
+        }
+
+        saveInventory(updatedInventory);
+        saveBOM(bom);
+        syncCustomerOrderReadiness();
+        trash.removeIf(entry -> ids.contains(entry.id));
+        saveTrash(trash);
+        for (TrashEntry entry : selected) {
+            appendHistoryForAccount("Restored from Trash: " + entry.itemName
+                    + " by " + actorDisplayName, actorUsername, actorDisplayName);
+        }
+    }
+
+    public static synchronized void permanentlyDeleteTrashEntries(
+            Set<String> ids, String actorUsername, String actorDisplayName) throws IOException {
+        if (ids == null || ids.isEmpty()) {
+            throw new IllegalArgumentException("Select at least one trash item to delete.");
+        }
+        List<TrashEntry> entries = loadTrash();
+        List<TrashEntry> selected = new ArrayList<>();
+        for (TrashEntry entry : entries) {
+            if (ids.contains(entry.id)) selected.add(entry);
+        }
+        if (selected.size() != ids.size()) {
+            throw new IllegalArgumentException("One or more selected trash items are no longer available.");
+        }
+        requireTrashAccountOwnership(selected, actorUsername, actorDisplayName);
+        entries.removeIf(entry -> ids.contains(entry.id));
+        saveTrash(entries);
+        for (TrashEntry entry : selected) {
+            appendHistoryForAccount("Permanently deleted from Trash: " + entry.itemName
+                    + " by " + actorDisplayName, actorUsername, actorDisplayName);
+        }
+    }
+
+    private static void requireTrashAccountOwnership(List<TrashEntry> entries,
+                                                     String actorUsername,
+                                                     String actorDisplayName) {
+        if ("admin".equalsIgnoreCase(actorUsername == null ? "" : actorUsername.trim())) {
+            return;
+        }
+        for (TrashEntry entry : entries) {
+            if (!trashEntryBelongsToAccount(entry, actorUsername, actorDisplayName)) {
+                throw new IllegalArgumentException(
+                        "One or more selected trash items do not belong to this account.");
+            }
+        }
     }
 
     private static synchronized void ensureTrashFile() throws IOException {
@@ -2277,7 +3862,7 @@ public final class TowHitchCore {
 
         for (CustomerOrder order : loadCustomerOrders()) {
             if ("OWNER".equals(role) || "STAFF".equals(role)) {
-                if ("PENDING".equals(order.status) || "READY".equals(order.status)) {
+                if (isActiveCustomerOrderStatus(order.status)) {
                     notifications.add(new SystemNotification(
                             "order:" + order.orderId + ":NEW",
                             "<html><b>Order #" + notificationEntity(order.orderId)
@@ -2286,34 +3871,53 @@ public final class TowHitchCore {
                                     + "</b> placed a new order for <b>"
                                     + notificationEntity(order.productName) + "</b>.</html>",
                             new Color(0x536A86), "order", order.timestamp));
-                } else if ("COMPLETED".equals(order.status)
-                        || "CANCELLED".equals(order.status)) {
+                }
+                if ("READY".equalsIgnoreCase(order.status)) {
                     notifications.add(new SystemNotification(
-                            "order:" + order.orderId + ":" + order.status,
+                            "order:" + order.orderId + ":READY:"
+                                    + order.statusChangedAt,
+                            "<html>Order #" + notificationEntity(order.orderId) + " for "
+                                    + notificationEntity(order.customerName)
+                                    + " is now ready for release.</html>",
+                            new Color(0x536A86), "order", order.statusChangedAt));
+                } else if ("RELEASED".equals(order.status)
+                        || "COMPLETED".equals(order.status)
+                        || "CANCELLED".equals(order.status)) {
+                    boolean released = !"CANCELLED".equals(order.status);
+                    notifications.add(new SystemNotification(
+                            "order:" + order.orderId
+                                    + (released ? ":RELEASED" : ":CANCELLED"),
                             "<html><b>Order #" + notificationEntity(order.orderId) + "</b>"
                                     + " for <b>" + notificationEntity(order.customerName)
                                     + "</b> was "
-                                    + ("COMPLETED".equals(order.status)
+                                    + (released
                                             ? "released." : "cancelled.")
                                     + "</html>",
                             new Color(0x536A86), "order", order.statusChangedAt));
                 }
             } else if ("CUSTOMER".equals(role)
                     && order.customerName.equalsIgnoreCase(customerName)
-                    && ("COMPLETED".equals(order.status) || "CANCELLED".equals(order.status))) {
+                    && ("RELEASED".equals(order.status) || "COMPLETED".equals(order.status)
+                            || "CANCELLED".equals(order.status))) {
+                boolean released = !"CANCELLED".equals(order.status);
                 notifications.add(new SystemNotification(
-                        "order:" + order.orderId + ":" + order.status,
+                        "order:" + order.orderId
+                                + (released ? ":RELEASED" : ":CANCELLED"),
                         "<html>Your order for <b>" + order.quantity + "x "
                                 + notificationEntity(order.productName) + "</b> was "
-                                + ("COMPLETED".equals(order.status) ? "confirmed." : "cancelled.")
+                                + (released ? "confirmed." : "cancelled.")
                                 + "</html>",
                         new Color(0x536A86), "order", order.statusChangedAt));
             }
         }
         Map<String, Set<String>> readState = loadNotificationReadState();
+        Map<String, Set<String>> deletionState = loadNotificationDeletionState();
         for (SystemNotification notification : notifications) {
             notification.readByUsernames.addAll(
                     readState.getOrDefault(notification.id, Collections.<String>emptySet()));
+            notification.deletedByUsernames.addAll(
+                    deletionState.getOrDefault(
+                            notification.id, Collections.<String>emptySet()));
         }
         return notifications;
     }
@@ -2381,16 +3985,50 @@ public final class TowHitchCore {
 
     public static synchronized void markSystemNotificationsRead(
             String username, List<SystemNotification> notifications) throws IOException {
+        setSystemNotificationsRead(username, notifications, true);
+    }
+
+    public static synchronized void setSystemNotificationRead(
+            String username, String notificationId, boolean read) throws IOException {
+        setSystemNotificationsRead(username,
+                Collections.singletonList(new SystemNotification(notificationId, "",
+                        Color.GRAY, "", "")), read);
+    }
+
+    private static synchronized void setSystemNotificationsRead(
+            String username, List<SystemNotification> notifications, boolean read)
+            throws IOException {
         String normalizedUsername = normalizeNotificationUsername(username);
         if (normalizedUsername.isEmpty()) {
             throw new IllegalArgumentException("A username is required to persist notification state.");
         }
         Map<String, Set<String>> readState = loadNotificationReadState();
         for (SystemNotification notification : notifications) {
-            readState.computeIfAbsent(notification.id, ignored -> new HashSet<>())
-                    .add(normalizedUsername);
+            if (read) {
+                readState.computeIfAbsent(notification.id, ignored -> new HashSet<>())
+                        .add(normalizedUsername);
+            } else {
+                Set<String> usernames = readState.get(notification.id);
+                if (usernames != null) {
+                    usernames.remove(normalizedUsername);
+                    if (usernames.isEmpty()) readState.remove(notification.id);
+                }
+            }
         }
         saveNotificationReadState(readState);
+    }
+
+    public static synchronized void deleteSystemNotification(
+            String username, String notificationId) throws IOException {
+        String normalizedUsername = normalizeNotificationUsername(username);
+        if (normalizedUsername.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "A username is required to persist notification dismissal.");
+        }
+        Map<String, Set<String>> state = loadNotificationDeletionState();
+        state.computeIfAbsent(notificationId, ignored -> new HashSet<>())
+                .add(normalizedUsername);
+        saveNotificationDeletionState(state);
     }
 
     private static String normalizeNotificationUsername(String username) {
@@ -2459,6 +4097,68 @@ public final class TowHitchCore {
         }
     }
 
+    private static synchronized Map<String, Set<String>> loadNotificationDeletionState()
+            throws IOException {
+        Map<String, Set<String>> state = new HashMap<>();
+        Path file = NOTIFICATION_DELETIONS_FILE.toAbsolutePath();
+        if (!Files.isRegularFile(file)) return state;
+        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.trim().isEmpty()) continue;
+                String[] fields = line.split("\\t", -1);
+                if (fields.length != 2) {
+                    System.err.println("Ignoring malformed notification dismissal record.");
+                    continue;
+                }
+                try {
+                    String notificationId = new String(Base64.getUrlDecoder().decode(fields[0]),
+                            StandardCharsets.UTF_8);
+                    String username = normalizeNotificationUsername(new String(
+                            Base64.getUrlDecoder().decode(fields[1]), StandardCharsets.UTF_8));
+                    state.computeIfAbsent(notificationId, ignored -> new HashSet<>())
+                            .add(username);
+                } catch (IllegalArgumentException e) {
+                    System.err.println("Ignoring invalid notification dismissal record: "
+                            + e.getMessage());
+                }
+            }
+        }
+        return state;
+    }
+
+    private static void saveNotificationDeletionState(Map<String, Set<String>> state)
+            throws IOException {
+        Path file = NOTIFICATION_DELETIONS_FILE.toAbsolutePath();
+        Path parent = file.getParent();
+        Files.createDirectories(parent);
+        Path temporaryFile = Files.createTempFile(parent, "notification_deletions", ".tmp");
+        boolean moved = false;
+        try (BufferedWriter writer = Files.newBufferedWriter(temporaryFile,
+                StandardCharsets.UTF_8)) {
+            for (Map.Entry<String, Set<String>> entry : state.entrySet()) {
+                String encodedId = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                        entry.getKey().getBytes(StandardCharsets.UTF_8));
+                for (String username : entry.getValue()) {
+                    String encodedUsername = Base64.getUrlEncoder().withoutPadding()
+                            .encodeToString(username.getBytes(StandardCharsets.UTF_8));
+                    writer.write(encodedId + "\t" + encodedUsername);
+                    writer.newLine();
+                }
+            }
+        }
+        try {
+            Files.move(temporaryFile, file, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+            moved = true;
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(temporaryFile, file, StandardCopyOption.REPLACE_EXISTING);
+            moved = true;
+        } finally {
+            if (!moved) Files.deleteIfExists(temporaryFile);
+        }
+    }
+
     private static String notificationEntity(String value) {
         return value.replace("&", "&amp;").replace("<", "&lt;")
                 .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
@@ -2472,6 +4172,7 @@ public final class TowHitchCore {
         public final String timestamp;
         public final long createdAtEpochMillis;
         public final Set<String> readByUsernames = new HashSet<>();
+        public final Set<String> deletedByUsernames = new HashSet<>();
 
         private SystemNotification(String id, String text, Color indicatorColor,
                                    String category, String timestamp) {
@@ -2532,11 +4233,10 @@ public final class TowHitchCore {
             triangle.lineTo(1, 18);
             triangle.closePath();
             g.setColor(color);
-            g.fill(triangle);
-            g.setColor(Color.WHITE);
-            g.setStroke(new java.awt.BasicStroke(1.7f,
+            g.setStroke(new java.awt.BasicStroke(1.75f,
                     java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
-            g.drawLine(10, 6, 10, 12);
+            g.draw(triangle);
+            g.drawLine(10, 7, 10, 12);
             g.fillOval(9, 14, 2, 2);
             g.dispose();
         }
@@ -2825,6 +4525,30 @@ public final class TowHitchCore {
         }
     }
 
+    public static final class NotificationUnreadDotIcon implements Icon {
+        private static final Color BLUE = new Color(24, 119, 242);
+
+        @Override
+        public int getIconWidth() {
+            return 9;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 9;
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            Graphics2D copy = (Graphics2D) graphics.create();
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+            copy.setColor(BLUE);
+            copy.fillOval(x, y, getIconWidth(), getIconHeight());
+            copy.dispose();
+        }
+    }
+
     @SuppressWarnings("this-escape")
     public static class RoundedButton extends JButton {
         private static final long serialVersionUID = 1L;
@@ -2883,6 +4607,53 @@ public final class TowHitchCore {
         }
     }
 
+    public static final class ChevronNavigationButton extends RoundedButton {
+        private static final long serialVersionUID = 1L;
+        private final boolean expanded;
+
+        public ChevronNavigationButton(String text, Color fill, Color foreground,
+                                       ThemeController theme, boolean expanded) {
+            super(text, fill, foreground, 12, theme);
+            this.expanded = expanded;
+            setMargin(new Insets(6, 14, 6, 30));
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(isEnabled() ? getForeground() : new Color(0xA8A39A));
+            g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND,
+                    BasicStroke.JOIN_ROUND));
+            int centerX = getWidth() - 19;
+            int centerY = getHeight() / 2;
+            Path2D chevron = new Path2D.Double();
+            if (expanded) {
+                chevron.moveTo(centerX - 5, centerY - 2.75);
+                chevron.lineTo(centerX, centerY + 2.75);
+                chevron.lineTo(centerX + 5, centerY - 2.75);
+            } else {
+                chevron.moveTo(centerX - 2.75, centerY - 5);
+                chevron.lineTo(centerX + 2.75, centerY);
+                chevron.lineTo(centerX - 2.75, centerY + 5);
+            }
+            g.draw(chevron);
+            g.dispose();
+        }
+    }
+
+    public static final class RememberedLogin {
+        public final String username;
+        public final String password;
+
+        private RememberedLogin(String username, String password) {
+            this.username = username;
+            this.password = password;
+        }
+    }
+
     public static final class LogoutIcon implements Icon {
         private final Color color;
         private final Color background;
@@ -2938,9 +4709,9 @@ public final class TowHitchCore {
         public MoreOptionsButton(ThemeController theme) {
             this.theme = theme;
             setToolTipText("More actions");
-            setPreferredSize(new Dimension(32, 32));
-            setMinimumSize(new Dimension(32, 32));
-            setMaximumSize(new Dimension(32, 32));
+            setPreferredSize(new Dimension(34, 34));
+            setMinimumSize(new Dimension(34, 34));
+            setMaximumSize(new Dimension(34, 34));
             setOpaque(false);
             setContentAreaFilled(false);
             setBorderPainted(false);
@@ -2953,11 +4724,11 @@ public final class TowHitchCore {
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(Color.WHITE);
-            g.fillOval(1, 1, getWidth() - 3, getHeight() - 3);
-            g.setColor(new Color(0xDDD7CC));
+            g.setColor(theme.isDark() ? new Color(0x252832) : Color.WHITE);
+            g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+            g.setColor(theme.isDark() ? new Color(0x383C45) : new Color(0xDDD7CC));
             g.setStroke(new java.awt.BasicStroke(1.0f));
-            g.drawOval(1, 1, getWidth() - 3, getHeight() - 3);
+            g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
             g.setColor(theme.text());
             int centerX = getWidth() / 2;
             int centerY = getHeight() / 2;
@@ -4050,6 +5821,173 @@ public final class TowHitchCore {
             }
         }
 
+        public static String finishedGoodsStockStatus(
+                InventoryItem product, List<InventoryItem> inventory,
+                List<BOMItem> recipe) {
+            if (product == null || inventory == null) {
+                throw new IllegalArgumentException("Product and inventory are required.");
+            }
+            if (product.quantity > 0) {
+                return "IN STOCK";
+            }
+            if (recipe == null || recipe.isEmpty()) {
+                return "OUT OF STOCK";
+            }
+
+            Map<String, Long> requirements = new LinkedHashMap<>();
+            Map<String, String> materialNames = new LinkedHashMap<>();
+            for (BOMItem component : recipe) {
+                if (component == null || component.materialName == null
+                        || component.materialName.trim().isEmpty()
+                        || component.quantityRequired < 1) {
+                    return "OUT OF STOCK";
+                }
+                String key = component.materialName.toLowerCase(Locale.ROOT);
+                requirements.merge(key, (long) component.quantityRequired, Long::sum);
+                materialNames.putIfAbsent(key, component.materialName);
+            }
+
+            boolean lowMaterial = false;
+            for (Map.Entry<String, Long> requirement : requirements.entrySet()) {
+                InventoryItem matched = null;
+                int matches = 0;
+                for (InventoryItem material : inventory) {
+                    if (!"F".equals(material.type)
+                            && material.itemName.equalsIgnoreCase(
+                                    materialNames.get(requirement.getKey()))) {
+                        matched = material;
+                        matches++;
+                    }
+                }
+                if (matches != 1 || matched == null
+                        || matched.quantity < requirement.getValue()) {
+                    return "OUT OF STOCK";
+                }
+                if (matched.quantity <= matched.minAlert) {
+                    lowMaterial = true;
+                }
+            }
+            return lowMaterial ? "LOW STOCK" : "IN STOCK";
+        }
+
+        public static synchronized void produceFinishedGoods(
+                String productName, int batchQuantity, String producedBy,
+                String actorUsername) throws IOException {
+            String normalizedProduct = productName == null ? "" : productName.trim();
+            String normalizedActor = producedBy == null ? "" : producedBy.trim();
+            String normalizedUsername = actorUsername == null ? "" : actorUsername.trim();
+            if (normalizedProduct.isEmpty() || normalizedProduct.indexOf('\t') >= 0
+                    || normalizedProduct.indexOf('\n') >= 0 || normalizedProduct.indexOf('\r') >= 0) {
+                throw new IllegalArgumentException("Select a valid finished good.");
+            }
+            if (batchQuantity < 1 || batchQuantity > 9999) {
+                throw new IllegalArgumentException("Quantity must be between 1 and 9999.");
+            }
+            if (normalizedActor.isEmpty() || normalizedUsername.isEmpty()) {
+                throw new IllegalArgumentException("A production account is required.");
+            }
+
+            List<InventoryItem> inventory = loadInventory();
+            Map<String, List<BOMItem>> bom = loadBOM();
+            List<BOMItem> recipe = bom.getOrDefault(normalizedProduct, new ArrayList<>());
+            if (recipe.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "No BOM recipe is configured for " + normalizedProduct + ".");
+            }
+
+            Map<String, Long> deductions = new LinkedHashMap<>();
+            Map<String, String> materialNames = new LinkedHashMap<>();
+            for (BOMItem component : recipe) {
+                if (component == null || component.quantityRequired <= 0
+                        || component.materialName == null
+                        || component.materialName.trim().isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "The BOM contains an invalid material or quantity.");
+                }
+                long total = (long) component.quantityRequired * batchQuantity;
+                String key = component.materialName.toLowerCase(Locale.ROOT);
+                long combined = deductions.getOrDefault(key, 0L) + total;
+                if (total > Integer.MAX_VALUE || combined > Integer.MAX_VALUE) {
+                    throw new IllegalArgumentException(
+                            "The requested batch quantity is too large.");
+                }
+                deductions.put(key, combined);
+                materialNames.putIfAbsent(key, component.materialName);
+            }
+
+            for (Map.Entry<String, Long> deduction : deductions.entrySet()) {
+                int matches = 0;
+                InventoryItem material = null;
+                for (InventoryItem candidate : inventory) {
+                    if (!"F".equals(candidate.type)
+                            && candidate.itemName.equalsIgnoreCase(
+                                    materialNames.get(deduction.getKey()))) {
+                        material = candidate;
+                        matches++;
+                    }
+                }
+                if (matches != 1) {
+                    throw new IllegalArgumentException(matches == 0
+                            ? "Unfinished Good not found: "
+                                    + materialNames.get(deduction.getKey()) + "."
+                            : "Inventory has duplicate entries for "
+                                    + materialNames.get(deduction.getKey()) + ".");
+                }
+                if (material.quantity < deduction.getValue()) {
+                    throw new IllegalArgumentException("Insufficient Unfinished Good: "
+                            + material.itemName + ".");
+                }
+            }
+
+            InventoryItem selectedProduct = null;
+            int productMatches = 0;
+            for (InventoryItem item : inventory) {
+                if ("F".equals(item.type)
+                        && item.itemName.equalsIgnoreCase(normalizedProduct)) {
+                    selectedProduct = item;
+                    productMatches++;
+                }
+            }
+            if (productMatches != 1) {
+                throw new IllegalArgumentException(productMatches == 0
+                        ? "The selected finished good no longer exists."
+                        : "Inventory has duplicate entries for " + normalizedProduct + ".");
+            }
+            if ((long) selectedProduct.quantity + batchQuantity > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException(
+                        "Finished goods quantity would exceed the supported limit.");
+            }
+
+            List<InventoryItem> updated = new ArrayList<>();
+            for (InventoryItem item : inventory) {
+                int quantity = item.quantity;
+                if (!"F".equals(item.type)) {
+                    for (Map.Entry<String, Long> deduction : deductions.entrySet()) {
+                        if (item.itemName.equalsIgnoreCase(
+                                materialNames.get(deduction.getKey()))) {
+                            quantity -= deduction.getValue().intValue();
+                            break;
+                        }
+                    }
+                } else if (item.itemName.equalsIgnoreCase(normalizedProduct)) {
+                    quantity += batchQuantity;
+                }
+                updated.add(new InventoryItem(item.type, item.itemName, quantity,
+                        item.minAlert, item.unitPrice));
+            }
+            saveInventory(updated);
+            syncCustomerOrderReadiness();
+            appendHistoryForAccount("Produced: " + batchQuantity + " "
+                    + normalizedProduct + " (by " + normalizedActor + ")",
+                    normalizedUsername, normalizedActor);
+            for (Map.Entry<String, Long> deduction : deductions.entrySet()) {
+                appendHistoryForAccount("Deducted: " + deduction.getValue() + " "
+                        + materialNames.get(deduction.getKey()) + " - for "
+                        + normalizedProduct + " (by " + normalizedActor + ")",
+                        normalizedUsername, normalizedActor);
+            }
+        }
+
         public static synchronized void ensureUsersFile() throws IOException {
             Path absoluteUsersFile = USERS_FILE.toAbsolutePath();
             Files.createDirectories(absoluteUsersFile.getParent());
@@ -4245,6 +6183,258 @@ public final class TowHitchCore {
             }
         }
 
+        public static synchronized void rememberLogin(String portal, String username)
+                throws IOException {
+            String normalizedPortal = normalizeLoginPortal(portal);
+            if (username == null || username.trim().isEmpty()) {
+                throw new IllegalArgumentException("Remembered username must not be empty.");
+            }
+            String normalizedUsername = username.trim();
+            Map<String, List<String>> remembered = readRememberedLoginIndex();
+            List<String> usernames = remembered.computeIfAbsent(
+                    normalizedPortal, ignored -> new ArrayList<>());
+            for (String savedUsername : usernames) {
+                if (savedUsername.equalsIgnoreCase(normalizedUsername)) return;
+            }
+            usernames.add(normalizedUsername);
+            Path file = REMEMBERED_LOGIN_FILE.toAbsolutePath();
+            atomicMoveTextFile(file, "remembered_logins", writer -> {
+                for (Map.Entry<String, List<String>> entry : remembered.entrySet()) {
+                    for (String savedUsername : entry.getValue()) {
+                        writer.write(Base64.getUrlEncoder().withoutPadding().encodeToString(
+                                entry.getKey().getBytes(StandardCharsets.UTF_8)));
+                        writer.write('\t');
+                        writer.write(Base64.getUrlEncoder().withoutPadding().encodeToString(
+                                savedUsername.getBytes(StandardCharsets.UTF_8)));
+                        writer.newLine();
+                    }
+                }
+            });
+        }
+
+        public static synchronized List<RememberedLogin> loadRememberedLogins(String portal)
+                throws IOException {
+            String normalizedPortal = normalizeLoginPortal(portal);
+            List<String> usernames = readRememberedLoginIndex()
+                    .getOrDefault(normalizedPortal, Collections.emptyList());
+            Map<String, RememberedLogin> accountByUsername = new HashMap<>();
+            if ("OWNER".equals(normalizedPortal)) {
+                for (UserAccount account : loadUsers()) {
+                    if ("OWNER".equalsIgnoreCase(account.role)) {
+                        accountByUsername.put(account.username.toLowerCase(Locale.ROOT),
+                                new RememberedLogin(account.username, account.password));
+                    }
+                }
+            } else {
+                for (StaffAccount account : loadStaffAccounts()) {
+                    if (!"PENDING".equalsIgnoreCase(account.status)
+                            && !"REMOVED".equalsIgnoreCase(account.status)) {
+                        accountByUsername.put(account.username.toLowerCase(Locale.ROOT),
+                                new RememberedLogin(account.username, account.password));
+                    }
+                }
+                for (UserAccount account : loadUsers()) {
+                    if ("STAFF".equalsIgnoreCase(account.role)) {
+                        accountByUsername.putIfAbsent(account.username.toLowerCase(Locale.ROOT),
+                                new RememberedLogin(account.username, account.password));
+                    }
+                }
+            }
+            List<RememberedLogin> results = new ArrayList<>();
+            for (String username : usernames) {
+                RememberedLogin account = accountByUsername.get(
+                        username.toLowerCase(Locale.ROOT));
+                if (account != null) results.add(account);
+            }
+            return results;
+        }
+
+        public static void installRememberedLoginAutocomplete(
+                String portal, JTextField usernameField, JPasswordField passwordField,
+                JCheckBox rememberCheckbox) throws IOException {
+            List<RememberedLogin> savedAccounts = loadRememberedLogins(portal);
+            if (savedAccounts.isEmpty()) return;
+
+            Map<String, RememberedLogin> accountByUsername = new HashMap<>();
+            for (RememberedLogin account : savedAccounts) {
+                accountByUsername.put(account.username.toLowerCase(Locale.ROOT), account);
+            }
+            javax.swing.DefaultListModel<String> model = new javax.swing.DefaultListModel<>();
+            javax.swing.JList<String> suggestions = new javax.swing.JList<>(model);
+            suggestions.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+            suggestions.setFont(new Font("SansSerif", Font.PLAIN, 13));
+            suggestions.setBackground(new Color(0xFAF8F4));
+            suggestions.setForeground(new Color(0x1C1B19));
+            suggestions.setFixedCellHeight(32);
+            suggestions.setCellRenderer(new DefaultListCellRenderer() {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                public Component getListCellRendererComponent(
+                        JList<?> list, Object value, int index, boolean selected,
+                        boolean focused) {
+                    JLabel label = (JLabel) super.getListCellRendererComponent(
+                            list, value, index, selected, focused);
+                    label.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 8));
+                    label.setBackground(selected
+                            ? new Color(0xEEE9E0) : new Color(0xFAF8F4));
+                    label.setForeground(new Color(0x1C1B19));
+                    return label;
+                }
+            });
+            JScrollPane scroll = new JScrollPane(suggestions);
+            scroll.setBorder(BorderFactory.createEmptyBorder());
+            scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+            scroll.setPreferredSize(new Dimension(220, 32));
+            RoundedPanel suggestionCard = new RoundedPanel(10);
+            suggestionCard.setBackground(new Color(0xFAF8F4));
+            suggestionCard.setLayout(new BorderLayout());
+            suggestionCard.setBorder(BorderFactory.createCompoundBorder(
+                    new RoundedBorder(new Color(0xE2DDD3), 10),
+                    BorderFactory.createEmptyBorder(3, 3, 3, 3)));
+            suggestionCard.add(scroll, BorderLayout.CENTER);
+            JPopupMenu popup = new JPopupMenu();
+            popup.setBorder(BorderFactory.createEmptyBorder());
+            popup.setOpaque(false);
+            popup.setFocusable(false);
+            popup.add(suggestionCard);
+            boolean[] fillingSuggestion = {false};
+
+            Runnable updateSuggestions = () -> {
+                if (fillingSuggestion[0]) return;
+                String prefix = usernameField.getText().trim().toLowerCase(Locale.ROOT);
+                model.clear();
+                if (prefix.isEmpty()) {
+                    popup.setVisible(false);
+                    return;
+                }
+                for (RememberedLogin account : savedAccounts) {
+                    if (account.username.toLowerCase(Locale.ROOT).startsWith(prefix)) {
+                        if (account.username.equalsIgnoreCase(prefix)) {
+                            fillRememberedLogin(account, usernameField, passwordField,
+                                    rememberCheckbox, fillingSuggestion);
+                            popup.setVisible(false);
+                            return;
+                        }
+                        model.addElement(account.username);
+                    }
+                }
+                if (model.isEmpty() || !usernameField.isShowing()) {
+                    popup.setVisible(false);
+                    return;
+                }
+                int height = Math.min(160, model.size() * suggestions.getFixedCellHeight() + 6);
+                scroll.setPreferredSize(new Dimension(usernameField.getWidth(), height));
+                popup.setPopupSize(usernameField.getWidth(), height + 8);
+                if (!popup.isVisible()) {
+                    popup.show(usernameField, 0, usernameField.getHeight());
+                }
+            };
+            usernameField.getDocument().addDocumentListener(new DocumentListener() {
+                private void changed() {
+                    if (!fillingSuggestion[0]) {
+                        passwordField.setText("");
+                        rememberCheckbox.setSelected(false);
+                    }
+                    SwingUtilities.invokeLater(updateSuggestions);
+                }
+
+                @Override
+                public void insertUpdate(DocumentEvent event) {
+                    changed();
+                }
+
+                @Override
+                public void removeUpdate(DocumentEvent event) {
+                    changed();
+                }
+
+                @Override
+                public void changedUpdate(DocumentEvent event) {
+                    changed();
+                }
+            });
+            suggestions.addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mousePressed(java.awt.event.MouseEvent event) {
+                    int index = suggestions.locationToIndex(event.getPoint());
+                    if (index >= 0) {
+                        String username = model.getElementAt(index);
+                        RememberedLogin account = accountByUsername.get(
+                                username.toLowerCase(Locale.ROOT));
+                        if (account != null) {
+                            fillRememberedLogin(account, usernameField, passwordField,
+                                    rememberCheckbox, fillingSuggestion);
+                            popup.setVisible(false);
+                        }
+                    }
+                }
+            });
+            usernameField.addFocusListener(new java.awt.event.FocusAdapter() {
+                @Override
+                public void focusLost(java.awt.event.FocusEvent event) {
+                    SwingUtilities.invokeLater(() -> popup.setVisible(false));
+                }
+            });
+        }
+
+        private static void fillRememberedLogin(RememberedLogin account,
+                                                JTextField usernameField,
+                                                JPasswordField passwordField,
+                                                JCheckBox rememberCheckbox,
+                                                boolean[] fillingSuggestion) {
+            fillingSuggestion[0] = true;
+            usernameField.setText(account.username);
+            passwordField.setText(account.password);
+            rememberCheckbox.setSelected(true);
+            fillingSuggestion[0] = false;
+        }
+
+        private static String normalizeLoginPortal(String portal) {
+            if (portal == null) {
+                throw new IllegalArgumentException("Login portal must be OWNER or STAFF.");
+            }
+            String normalized = portal.trim().toUpperCase(Locale.ROOT);
+            if (!"OWNER".equals(normalized) && !"STAFF".equals(normalized)) {
+                throw new IllegalArgumentException("Login portal must be OWNER or STAFF.");
+            }
+            return normalized;
+        }
+
+        private static Map<String, List<String>> readRememberedLoginIndex()
+                throws IOException {
+            Map<String, List<String>> remembered = new LinkedHashMap<>();
+            Path file = REMEMBERED_LOGIN_FILE.toAbsolutePath();
+            if (!Files.isRegularFile(file)) return remembered;
+            try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String[] fields = line.split("\\t", -1);
+                    if (fields.length != 2) {
+                        System.err.println("Ignoring malformed remembered-login entry.");
+                        continue;
+                    }
+                    try {
+                        String portal = normalizeLoginPortal(new String(
+                                Base64.getUrlDecoder().decode(fields[0]),
+                                StandardCharsets.UTF_8));
+                        String username = new String(Base64.getUrlDecoder().decode(fields[1]),
+                                StandardCharsets.UTF_8).trim();
+                        if (username.isEmpty()) continue;
+                        List<String> usernames = remembered.computeIfAbsent(
+                                portal, ignored -> new ArrayList<>());
+                        boolean duplicate = usernames.stream()
+                                .anyMatch(existing -> existing.equalsIgnoreCase(username));
+                        if (!duplicate) usernames.add(username);
+                    } catch (IllegalArgumentException e) {
+                        System.err.println("Ignoring invalid remembered-login entry: "
+                                + e.getMessage());
+                    }
+                }
+            }
+            return remembered;
+        }
+
         public static synchronized void initializeInventory() throws IOException {
             if (!defaultCatalogSeeded) {
                 ensureDefaultCatalogData();
@@ -4345,11 +6535,22 @@ public final class TowHitchCore {
                     Files.deleteIfExists(temporaryFile);
                 }
             }
+            IOException followUpFailure = null;
             try {
                 TowHitchCore.appendInventoryStockAlerts(previousInventory, inventory);
             } catch (IOException e) {
-                throw new IOException("Inventory was saved, but stock alert notifications "
-                        + "could not be persisted: " + e.getMessage(), e);
+                followUpFailure = e;
+            }
+            try {
+                syncCustomerOrderReadiness();
+            } catch (IOException e) {
+                if (followUpFailure == null) followUpFailure = e;
+                else followUpFailure.addSuppressed(e);
+            }
+            if (followUpFailure != null) {
+                throw new IOException("Inventory was saved, but stock alerts or customer order "
+                        + "readiness could not be synchronized: "
+                        + followUpFailure.getMessage(), followUpFailure);
             }
         }
 
@@ -4358,7 +6559,7 @@ public final class TowHitchCore {
             String normalizedName = materialName == null ? "" : materialName.trim();
             String normalizedActor = actor == null ? "" : actor.trim();
             if (normalizedName.isEmpty()) {
-                throw new IllegalArgumentException("Select a raw material.");
+                throw new IllegalArgumentException("Select an Unfinished Good.");
             }
             if (quantity < 1) {
                 throw new IllegalArgumentException("Quantity must be at least one.");
@@ -4381,7 +6582,7 @@ public final class TowHitchCore {
             }
             if (selected == null) {
                 throw new IllegalArgumentException(
-                        "The selected raw material is no longer available.");
+                        "The selected Unfinished Good is no longer available.");
             }
 
             int updatedQuantity;
@@ -4401,6 +6602,118 @@ public final class TowHitchCore {
                 throw new IOException("Stock was added, but the restock history entry "
                         + "could not be saved: " + e.getMessage(), e);
             }
+        }
+
+        private static final String HISTORY_ACCOUNT_MARKER = " [account:";
+
+        public static String tagHistoryEntryForAccount(String message, String username,
+                                                       String displayName) {
+            if (message == null || message.trim().isEmpty()) return message;
+            String accountUsername = username == null ? "" : username.trim();
+            String accountDisplayName = displayName == null ? "" : displayName.trim();
+            if (accountUsername.isEmpty() && accountDisplayName.isEmpty()) return message;
+            String cleanMessage = stripHistoryAccountMetadata(message);
+            String encodedUsername = Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(accountUsername.getBytes(StandardCharsets.UTF_8));
+            String encodedDisplayName = Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(accountDisplayName.getBytes(StandardCharsets.UTF_8));
+            return cleanMessage + HISTORY_ACCOUNT_MARKER + encodedUsername
+                    + ":" + encodedDisplayName + "]";
+        }
+
+        public static String stripHistoryAccountMetadata(String message) {
+            if (message == null) return "";
+            int marker = message.lastIndexOf(HISTORY_ACCOUNT_MARKER);
+            if (marker >= 0 && message.endsWith("]")) {
+                return message.substring(0, marker).trim();
+            }
+            return message;
+        }
+
+        public static boolean historyEntryBelongsToAccount(String message, String username,
+                                                           String displayName) {
+            if (message == null) return false;
+            String accountUsername = username == null ? "" : username.trim();
+            String accountDisplayName = displayName == null ? "" : displayName.trim();
+            int marker = message.lastIndexOf(HISTORY_ACCOUNT_MARKER);
+            if (marker >= 0) {
+                if (!message.endsWith("]")) return false;
+                String encodedAccount = message.substring(
+                        marker + HISTORY_ACCOUNT_MARKER.length(), message.length() - 1);
+                int separator = encodedAccount.indexOf(':');
+                if (separator < 0) return false;
+                try {
+                    String storedUsername = new String(Base64.getUrlDecoder().decode(
+                            encodedAccount.substring(0, separator)), StandardCharsets.UTF_8);
+                    String storedDisplayName = new String(Base64.getUrlDecoder().decode(
+                            encodedAccount.substring(separator + 1)), StandardCharsets.UTF_8);
+                    if (!storedUsername.isEmpty()) {
+                        return !accountUsername.isEmpty()
+                                && storedUsername.equalsIgnoreCase(accountUsername);
+                    }
+                    return sameHistoryAccount(storedDisplayName,
+                            accountUsername, accountDisplayName);
+                } catch (IllegalArgumentException e) {
+                    return false;
+                }
+            }
+            return legacyHistoryEntryBelongsToAccount(
+                    stripHistoryAccountMetadata(message), accountUsername, accountDisplayName);
+        }
+
+        private static boolean legacyHistoryEntryBelongsToAccount(
+                String message, String username, String displayName) {
+            String lower = message.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("approved stock request:")
+                    || lower.startsWith("rejected stock request:")) {
+                int requestedBy = lower.indexOf(" requested by ");
+                if (requestedBy >= 0) {
+                    int end = message.indexOf(" - ", requestedBy);
+                    String requester = message.substring(requestedBy + " requested by ".length(),
+                            end >= 0 ? end : message.length()).trim();
+                    return sameHistoryAccount(requester, username, displayName);
+                }
+            }
+            if (lower.startsWith("requested restock:")) {
+                int requestedBy = lower.lastIndexOf("requested by ");
+                if (requestedBy >= 0) {
+                    return sameHistoryAccount(message.substring(
+                            requestedBy + "requested by ".length()).trim(), username, displayName);
+                }
+            }
+            if (lower.startsWith("produced:") || lower.startsWith("deducted:")
+                    || lower.startsWith("consumed for ")) {
+                int actor = lower.lastIndexOf(" (by ");
+                if (actor >= 0 && message.endsWith(")")) {
+                    return sameHistoryAccount(message.substring(actor + " (by ".length(),
+                            message.length() - 1), username, displayName);
+                }
+            }
+            String[] actorMarkers = {
+                "released by ", "cancelled by ", "completed by ", "entered by "
+            };
+            for (String actorMarker : actorMarkers) {
+                int actor = lower.lastIndexOf(actorMarker);
+                if (actor >= 0) {
+                    return sameHistoryAccount(
+                            message.substring(actor + actorMarker.length()).trim(),
+                            username, displayName);
+                }
+            }
+            return false;
+        }
+
+        private static boolean sameHistoryAccount(String value, String username,
+                                                  String displayName) {
+            String candidate = value == null ? "" : value.trim();
+            if (candidate.isEmpty()) return false;
+            return !username.isEmpty() && candidate.equalsIgnoreCase(username)
+                    || !displayName.isEmpty() && candidate.equalsIgnoreCase(displayName);
+        }
+
+        public static void appendHistoryForAccount(String message, String username,
+                                                   String displayName) throws IOException {
+            appendHistory(tagHistoryEntryForAccount(message, username, displayName));
         }
 
         public static void appendHistory(String message) throws IOException {
@@ -4480,17 +6793,33 @@ public final class TowHitchCore {
             public final String timestamp;
             public String statusChangedAt;
             public final String requestedBy;
+            public final String requestedByUsername;
             public final String materialName;
-            public final int quantity;
+            public int quantity;
+            public final String notes;
             public String status;
 
             public StockRequest(String requestId, String timestamp, String requestedBy,
                                 String materialName, int quantity, String status) {
+                this(requestId, timestamp, requestedBy, materialName, quantity, status, "", "");
+            }
+
+            public StockRequest(String requestId, String timestamp, String requestedBy,
+                                String materialName, int quantity, String status, String notes) {
+                this(requestId, timestamp, requestedBy, materialName, quantity, status, notes, "");
+            }
+
+            public StockRequest(String requestId, String timestamp, String requestedBy,
+                                String materialName, int quantity, String status, String notes,
+                                String requestedByUsername) {
                 this.requestId = requestId;
                 this.timestamp = timestamp;
                 this.requestedBy = requestedBy;
+                this.requestedByUsername = requestedByUsername == null
+                        ? "" : requestedByUsername;
                 this.materialName = materialName;
                 this.quantity = quantity;
+                this.notes = notes == null ? "" : notes;
                 this.status = normalizeStockStatus(status);
                 this.statusChangedAt = timestamp;
             }
@@ -4686,6 +7015,9 @@ public final class TowHitchCore {
             if ("REJECTED".equalsIgnoreCase(status)) {
                 return "REJECTED";
             }
+            if ("CANCELLED".equalsIgnoreCase(status)) {
+                return "CANCELLED";
+            }
             return "PENDING";
         }
 
@@ -4693,8 +7025,12 @@ public final class TowHitchCore {
             if ("READY".equalsIgnoreCase(status)) {
                 return "READY";
             }
-            if ("COMPLETED".equalsIgnoreCase(status)) {
-                return "COMPLETED";
+            if (isPendingCustomerOrderStatus(status)) {
+                return status.trim().toUpperCase(Locale.ROOT);
+            }
+            if ("RELEASED".equalsIgnoreCase(status)
+                    || "COMPLETED".equalsIgnoreCase(status)) {
+                return "RELEASED";
             }
             if ("CANCELLED".equalsIgnoreCase(status)) {
                 return "CANCELLED";
@@ -4728,21 +7064,30 @@ public final class TowHitchCore {
                         continue;
                     }
                     String[] fields = line.split("\\t", -1);
-                    if (fields.length != 6 && fields.length != 7) {
+                    if (fields.length < 6 || fields.length > 9) {
                         continue;
                     }
                     try {
                         int quantity = Integer.parseInt(fields[4].trim());
                         if (quantity >= 0) {
+                            String notes = fields.length >= 8 && !fields[7].trim().isEmpty()
+                                    ? new String(Base64.getUrlDecoder().decode(fields[7].trim()),
+                                            StandardCharsets.UTF_8)
+                                    : "";
+                            String requestedByUsername = fields.length >= 9
+                                    && !fields[8].trim().isEmpty()
+                                    ? new String(Base64.getUrlDecoder().decode(fields[8].trim()),
+                                            StandardCharsets.UTF_8)
+                                    : "";
                             StockRequest request = new StockRequest(fields[0].trim(),
                                     fields[1].trim(), fields[2].trim(), fields[3].trim(),
-                                    quantity, fields[5].trim());
-                            if (fields.length == 7 && !fields[6].trim().isEmpty()) {
+                                    quantity, fields[5].trim(), notes, requestedByUsername);
+                            if (fields.length >= 7 && !fields[6].trim().isEmpty()) {
                                 request.statusChangedAt = fields[6].trim();
                             }
                             requests.add(request);
                         }
-                    } catch (NumberFormatException ignored) {
+                    } catch (IllegalArgumentException ignored) {
                     }
                 }
             }
@@ -4757,10 +7102,159 @@ public final class TowHitchCore {
                     writer.write(request.requestId + "\t" + request.timestamp + "\t"
                             + request.requestedBy + "\t" + request.materialName + "\t"
                             + request.quantity + "\t" + request.status + "\t"
-                            + request.statusChangedAt);
+                            + request.statusChangedAt + "\t"
+                            + Base64.getUrlEncoder().withoutPadding().encodeToString(
+                                    request.notes.getBytes(StandardCharsets.UTF_8)) + "\t"
+                            + Base64.getUrlEncoder().withoutPadding().encodeToString(
+                                    request.requestedByUsername.getBytes(StandardCharsets.UTF_8)));
                     writer.newLine();
                 }
             });
+        }
+
+        public static void addStockRequestListener(Runnable listener) {
+            if (listener == null) {
+                throw new IllegalArgumentException("A stock request listener is required.");
+            }
+            stockRequestListeners.addIfAbsent(listener);
+        }
+
+        public static void removeStockRequestListener(Runnable listener) {
+            if (listener != null) stockRequestListeners.remove(listener);
+        }
+
+        private static void notifyListeners() {
+            for (Runnable listener : stockRequestListeners) {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    listener.run();
+                } else {
+                    SwingUtilities.invokeLater(listener);
+                }
+            }
+        }
+
+        public static synchronized StockRequest findPendingStockRequest(
+                String materialName, String staffUsername) throws IOException {
+            if (materialName == null || materialName.trim().isEmpty()
+                    || staffUsername == null || staffUsername.trim().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "A material name and staff username are required.");
+            }
+            List<StaffAccount> accounts = loadStaffAccounts();
+            StockRequest latest = null;
+            for (StockRequest request : loadStockRequests()) {
+                if (!"PENDING".equals(request.status)
+                        || !request.materialName.equalsIgnoreCase(materialName.trim())
+                        || !stockRequestBelongsToStaff(request, staffUsername.trim(), accounts)) {
+                    continue;
+                }
+                if (latest == null || request.statusChangedAt.compareTo(
+                        latest.statusChangedAt) > 0) {
+                    latest = request;
+                }
+            }
+            return latest;
+        }
+
+        public static synchronized StockRequest findActivePendingStockRequest(
+                String materialName) throws IOException {
+            if (materialName == null || materialName.trim().isEmpty()) {
+                throw new IllegalArgumentException("A material name is required.");
+            }
+            StockRequest latest = null;
+            for (StockRequest request : loadStockRequests()) {
+                if (!"PENDING".equals(request.status)
+                        || !request.materialName.equalsIgnoreCase(materialName.trim())) {
+                    continue;
+                }
+                String requestTime = request.statusChangedAt == null
+                        ? request.timestamp : request.statusChangedAt;
+                String latestTime = latest == null ? ""
+                        : latest.statusChangedAt == null
+                                ? latest.timestamp : latest.statusChangedAt;
+                if (latest == null || requestTime.compareTo(latestTime) > 0) {
+                    latest = request;
+                }
+            }
+            return latest;
+        }
+
+        public static synchronized void updatePendingStockRequest(
+                String requestId, int newQty, String staffUsername) throws IOException {
+            if (newQty <= 0) {
+                throw new IllegalArgumentException("Requested quantity must be greater than zero.");
+            }
+            mutatePendingStockRequest(requestId, staffUsername, newQty, false);
+            notifyListeners();
+        }
+
+        public static synchronized void cancelPendingStockRequest(
+                String requestId, String staffUsername) throws IOException {
+            StockRequest request = mutatePendingStockRequest(
+                    requestId, staffUsername, 0, true);
+            try {
+                appendHistoryForAccount("Cancelled stock request: " + request.quantity + " "
+                        + request.materialName + " requested by " + request.requestedBy
+                        + " - Cancelled by " + request.requestedBy,
+                        staffUsername, request.requestedBy);
+            } catch (IOException e) {
+                notifyListeners();
+                throw new IOException(
+                        "The request was cancelled, but its archive history could not be saved.",
+                        e);
+            }
+            notifyListeners();
+        }
+
+        private static StockRequest mutatePendingStockRequest(
+                String requestId, String staffUsername, int newQty, boolean cancel)
+                throws IOException {
+            if (requestId == null || requestId.trim().isEmpty()
+                    || staffUsername == null || staffUsername.trim().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "A request ID and staff username are required.");
+            }
+            List<StaffAccount> accounts = loadStaffAccounts();
+            List<StockRequest> requests = loadStockRequests();
+            for (StockRequest request : requests) {
+                if (request.requestId.equals(requestId.trim())) {
+                    if (!"PENDING".equals(request.status)) {
+                        throw new IllegalArgumentException(
+                                "Only pending stock requests can be changed.");
+                    }
+                    if (!stockRequestBelongsToStaff(
+                            request, staffUsername.trim(), accounts)) {
+                        throw new IllegalArgumentException(
+                                "This stock request belongs to another staff account.");
+                    }
+                    if (cancel) {
+                        request.setStatus("CANCELLED");
+                    } else {
+                        request.quantity = newQty;
+                        request.statusChangedAt = LocalDateTime.now().toString();
+                    }
+                    saveStockRequests(requests);
+                    return request;
+                }
+            }
+            throw new IllegalArgumentException("The stock request could not be found.");
+        }
+
+        private static boolean stockRequestBelongsToStaff(
+                StockRequest request, String staffUsername, List<StaffAccount> accounts) {
+            if (request.requestedByUsername != null
+                    && !request.requestedByUsername.trim().isEmpty()) {
+                return request.requestedByUsername.equalsIgnoreCase(staffUsername);
+            }
+            if (request.requestedBy.equalsIgnoreCase(staffUsername)) return true;
+            for (StaffAccount account : accounts) {
+                if (account.username.equalsIgnoreCase(staffUsername)
+                        && (request.requestedBy.equalsIgnoreCase(account.displayName)
+                                || request.requestedBy.equalsIgnoreCase(account.fullName))) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public static List<StockRequest> withStockRequestApproval(
@@ -4780,13 +7274,15 @@ public final class TowHitchCore {
                 }
                 matched = true;
                 updated.add(new StockRequest(request.requestId, timestamp,
-                        request.requestedBy, request.materialName, approvedQuantity, "APPROVED"));
+                        request.requestedBy, request.materialName, approvedQuantity, "APPROVED",
+                        request.notes, request.requestedByUsername));
                 int remainder = request.quantity - approvedQuantity;
                 if (remainder > 0) {
                     String remainderId = request.requestId + "-R-"
                             + UUID.randomUUID().toString().substring(0, 8);
                     pendingRemainder = new StockRequest(remainderId, request.timestamp,
-                            request.requestedBy, request.materialName, remainder, "PENDING");
+                            request.requestedBy, request.materialName, remainder, "PENDING",
+                            request.notes, request.requestedByUsername);
                 }
             }
             if (!matched) {
@@ -4845,8 +7341,13 @@ public final class TowHitchCore {
                             List<OrderItem> items = fields.length >= 12
                                     ? deserializeOrderItems(fields[11])
                                     : new ArrayList<OrderItem>();
-                            if (items.isEmpty()) {
-                                items.add(new OrderItem(fields[3].trim(), quantity, unitPrice));
+                            if (items.isEmpty()
+                                    || items.size() == 1
+                                            && fields[3].trim().contains(",")
+                                            && items.get(0).productName.equalsIgnoreCase(
+                                                    fields[3].trim())) {
+                                items = parseLegacyOrderItems(
+                                        fields[3].trim(), quantity, unitPrice);
                             }
                             CustomerOrder order = new CustomerOrder(fields[0].trim(), fields[1].trim(),
                                     fields[2].trim(), items, contactNumber, pickupDate,
@@ -4913,6 +7414,37 @@ public final class TowHitchCore {
             return items;
         }
 
+        private static List<OrderItem> parseLegacyOrderItems(
+                String productSummary, int fallbackQuantity, BigDecimal unitPrice) {
+            List<OrderItem> parsedItems = new ArrayList<>();
+            String[] lines = productSummary.split(",", -1);
+            for (String line : lines) {
+                java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
+                        "^\\s*(\\d+)\\s*[xX\u00D7]\\s+(.+?)\\s*$").matcher(line);
+                if (!matcher.matches()) {
+                    parsedItems.clear();
+                    break;
+                }
+                int quantity;
+                try {
+                    quantity = Integer.parseInt(matcher.group(1));
+                } catch (NumberFormatException e) {
+                    parsedItems.clear();
+                    break;
+                }
+                if (quantity < 1) {
+                    parsedItems.clear();
+                    break;
+                }
+                parsedItems.add(new OrderItem(
+                        matcher.group(2).trim(), quantity, unitPrice));
+            }
+            if (parsedItems.isEmpty()) {
+                parsedItems.add(new OrderItem(productSummary, fallbackQuantity, unitPrice));
+            }
+            return parsedItems;
+        }
+
         public static synchronized void syncCustomerOrderReadiness() throws IOException {
             List<InventoryItem> inventory = loadInventory();
             List<CustomerOrder> orders = loadCustomerOrders();
@@ -4923,52 +7455,51 @@ public final class TowHitchCore {
                             (long) item.quantity);
                 }
             }
-            Map<String, Long> reservedByProduct = new HashMap<>();
+            List<CustomerOrder> activeOrders = new ArrayList<>();
             for (CustomerOrder order : orders) {
-                if ("READY".equals(order.status)) {
-                    for (OrderItem orderItem : order.orderItems) {
-                        String key = orderItem.productName.toLowerCase(Locale.ROOT);
-                        reservedByProduct.merge(key, (long) orderItem.quantity, Long::sum);
-                    }
-                }
+                if (isActiveCustomerOrderStatus(order.status)) activeOrders.add(order);
             }
-            List<CustomerOrder> pending = new ArrayList<>();
-            for (CustomerOrder order : orders) {
-                if ("PENDING".equals(order.status)) {
-                    pending.add(order);
-                }
-            }
-            Collections.sort(pending, Comparator.comparing(order -> order.timestamp));
+            Collections.sort(activeOrders, (left, right) -> {
+                String leftTimestamp = left.timestamp == null ? "" : left.timestamp;
+                String rightTimestamp = right.timestamp == null ? "" : right.timestamp;
+                return leftTimestamp.compareTo(rightTimestamp);
+            });
             boolean changed = false;
-            for (CustomerOrder order : pending) {
-                boolean canReserve = true;
-                Map<String, Long> requiredByProduct = new HashMap<>();
-                for (OrderItem orderItem : order.orderItems) {
+            for (CustomerOrder order : activeOrders) {
+                Map<String, Long> requiredByProduct = new LinkedHashMap<>();
+                for (OrderItem orderItem : readinessOrderItems(order)) {
                     String key = orderItem.productName.toLowerCase(Locale.ROOT);
-                    requiredByProduct.merge(key, (long) orderItem.quantity, Long::sum);
+                    requiredByProduct.merge(key, (long) Math.max(0, orderItem.quantity),
+                            Long::sum);
                 }
+                long fulfilledItems = 0;
+                long unfulfilledItems = 0;
                 for (Map.Entry<String, Long> required : requiredByProduct.entrySet()) {
                     String key = required.getKey();
-                    long available = availableByProduct.getOrDefault(key, 0L);
-                    long reserved = reservedByProduct.getOrDefault(key, 0L);
-                    if (required.getValue() > available - reserved) {
-                        canReserve = false;
-                        break;
-                    }
+                    long available = Math.max(0L,
+                            availableByProduct.getOrDefault(key, 0L));
+                    long fulfilled = Math.min(required.getValue(), available);
+                    fulfilledItems += fulfilled;
+                    unfulfilledItems += required.getValue() - fulfilled;
+                    availableByProduct.put(key, available - fulfilled);
                 }
-                if (canReserve) {
-                    order.setStatus("READY");
-                    for (Map.Entry<String, Long> required : requiredByProduct.entrySet()) {
-                        String key = required.getKey();
-                        long reserved = reservedByProduct.getOrDefault(key, 0L);
-                        reservedByProduct.put(key, reserved + required.getValue());
-                    }
+                String nextStatus = unfulfilledItems == 0 ? "READY"
+                        : fulfilledItems > 0 ? unfulfilledItems + " PENDING" : "PENDING";
+                if (!nextStatus.equals(order.status)) {
+                    order.setStatus(nextStatus);
                     changed = true;
                 }
             }
             if (changed) {
                 saveCustomerOrders(orders);
             }
+        }
+
+        private static List<OrderItem> readinessOrderItems(CustomerOrder order) {
+            if (order.orderItems != null && !order.orderItems.isEmpty()) {
+                return order.orderItems;
+            }
+            return parseLegacyOrderItems(order.productName, order.quantity, order.unitPrice);
         }
 
         @FunctionalInterface

@@ -122,3 +122,66 @@
 2026-12-07 22:24	Cancelled customer order: CO-006 - 1 Hitch Ball Assembly for angelica - Cancelled by Owner Shop Owner
 2026-12-07 22:24	Cancelled customer order: CO-007 - 1 Cargo Basket for angelica - Cancelled by Owner Shop Owner
 2026-12-08 00:00	Placed customer order: CO-008 - 2 item(s) for CRYSTAL - Walk-In kiosk
+2026-12-08 02:05	Placed customer order: CO-009 - 1 item(s) for Lhea Adriano - Walk-In kiosk
+2026-12-08 03:25	Produced: 1 Motor Rack Carrier (by Camille)
+2026-12-08 03:25	Deducted: 5 Square steel tubing (by Camille)
+2026-12-08 03:25	Deducted: 2 Steel plates (by Camille)
+2026-12-08 03:25	Deducted: 2 Steel flat bars (by Camille)
+2026-12-08 03:25	Deducted: 1 Steel rods (by Camille)
+2026-12-08 03:25	Deducted: 1 Expanded metal mesh (by Camille)
+2026-12-08 03:25	Deducted: 1 Wheel chock (by Camille)
+2026-12-08 03:25	Deducted: 4 Tie-down rings (by Camille)
+2026-12-08 03:25	Deducted: 6 Bolts (by Camille)
+2026-12-08 03:25	Deducted: 6 Nuts (by Camille)
+2026-12-08 03:25	Deducted: 6 Washers (by Camille)
+2026-12-08 03:25	Deducted: 1 Welding rods (by Camille)
+2026-12-08 03:25	Deducted: 1 Metal primer (by Camille)
+2026-12-08 03:25	Deducted: 1 Paint (by Camille)
+2026-12-08 03:26	Produced: 1 Motor Rack Carrier (by Camille)
+2026-12-08 03:26	Deducted: 5 Square steel tubing (by Camille)
+2026-12-08 03:26	Deducted: 2 Steel plates (by Camille)
+2026-12-08 03:26	Deducted: 2 Steel flat bars (by Camille)
+2026-12-08 03:26	Deducted: 1 Steel rods (by Camille)
+2026-12-08 03:26	Deducted: 1 Expanded metal mesh (by Camille)
+2026-12-08 03:26	Deducted: 1 Wheel chock (by Camille)
+2026-12-08 03:26	Deducted: 4 Tie-down rings (by Camille)
+2026-12-08 03:26	Deducted: 6 Bolts (by Camille)
+2026-12-08 03:26	Deducted: 6 Nuts (by Camille)
+2026-12-08 03:26	Deducted: 6 Washers (by Camille)
+2026-12-08 03:26	Deducted: 1 Welding rods (by Camille)
+2026-12-08 03:26	Deducted: 1 Metal primer (by Camille)
+2026-12-08 03:26	Deducted: 1 Paint (by Camille)
+2026-12-08 04:11	Adjusted inventory: Mild steel plates to Qty: 5
+2026-12-08 04:12	Adjusted inventory: Square steel tubing to Qty: 10
+2026-12-08 04:12	Adjusted inventory: Steel flat bars to Qty: 23
+2026-12-08 04:12	Adjusted inventory: Expanded metal mesh to Qty: 99
+2026-12-08 04:12	Adjusted inventory: Expanded metal mesh to Qty: 14
+2026-12-08 04:13	Adjusted inventory: Steel rods to Qty: 30
+2026-12-08 04:13	Adjusted inventory: Washers to Qty: 7
+2026-12-08 04:13	Adjusted inventory: Welding rods to Qty: 44
+2026-12-08 04:16	Requested restock: 13 Washers - Requested by Camille
+2026-12-08 04:17	Requested restock: 10 Mild steel plates - Requested by Camille
+2026-12-08 09:38	Produced: 1 Clamp (by Sofia)
+2026-12-08 09:38	Deducted: 2 Steel plates (by Sofia)
+2026-12-08 09:38	Deducted: 1 Steel bars (by Sofia)
+2026-12-08 09:38	Deducted: 1 Bolts (by Sofia)
+2026-12-08 09:38	Deducted: 1 Nuts (by Sofia)
+2026-12-08 09:38	Deducted: 2 Washers (by Sofia)
+2026-12-08 09:38	Deducted: 1 Welding rods (by Sofia)
+2026-12-08 09:38	Deducted: 1 Metal primer (by Sofia)
+2026-12-08 09:38	Deducted: 1 Paint (by Sofia)
+2026-12-08 09:39	Produced: 1 Hitch Ball Assembly (by Sofia)
+2026-12-08 09:39	Deducted: 1 Steel hitch ball (by Sofia)
+2026-12-08 09:39	Deducted: 1 Steel mounting plate (by Sofia)
+2026-12-08 09:39	Deducted: 2 Bolts (by Sofia)
+2026-12-08 09:39	Deducted: 2 Nuts (by Sofia)
+2026-12-08 09:39	Deducted: 2 Washers (by Sofia)
+2026-12-08 15:02	Placed customer order: CO-010 - 1 item(s) for Jan Real - Walk-In kiosk
+2026-12-08 16:04	Placed customer order for Khurt Mendoza (1 item(s)) - Entered by Shop Owner
+2026-12-08 16:54	Placed customer order for Keiro (1 item(s)) - Entered by Shop Owner
+2026-12-08 17:16	Placed customer order for JM Roxas (1 item(s)) - Entered by Shop Owner
+2026-12-08 17:37	Requested restock: 10 Square steel tubing - Requested by Sofia [account:c29maWFfc3RhZmY:U29maWE]
+2026-12-08 17:38	Requested restock: 6 Expanded metal mesh - Requested by Sofia [account:c29maWFfc3RhZmY:U29maWE]
+2026-12-08 17:41	Placed customer order for Ned Manor (2 item(s)) - Entered by Sofia [account:c29maWFfc3RhZmY:U29maWE]
+2026-12-08 19:54	Completed customer order: CO-009 - Clamp for Lhea Adriano - Released by Sofia [account:c29maWFfc3RhZmY:U29maWE]
+2026-12-08 19:54	Completed customer order: CO-008 - 1x Hitch Ball Assembly, 1x Motor Rack Carrier for CRYSTAL - Released by Sofia [account:c29maWFfc3RhZmY:U29maWE]

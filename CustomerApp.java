@@ -5,6 +5,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
@@ -51,9 +52,11 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JScrollBar;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -235,7 +238,7 @@ public class CustomerApp {
         private WelcomeOutlinePanel() {
             setOpaque(false);
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-            setBorder(BorderFactory.createEmptyBorder(48, 54, 50, 54));
+            setBorder(BorderFactory.createEmptyBorder(22, 36, 36, 36));
         }
 
         @Override
@@ -245,10 +248,10 @@ public class CustomerApp {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g.setColor(new Color(250, 248, 244, 115));
-            g.fillRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 20, 20);
+            g.fillRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 18, 18);
             g.setColor(new Color(28, 27, 25, 45));
             g.setStroke(new java.awt.BasicStroke(1.5f));
-            g.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 20, 20);
+            g.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 18, 18);
             g.dispose();
         }
     }
@@ -294,32 +297,78 @@ public class CustomerApp {
         WelcomeBackgroundPanel page = new WelcomeBackgroundPanel(welcomeBackground);
         page.setLayout(new GridBagLayout());
         WelcomeOutlinePanel content = new WelcomeOutlinePanel();
-        JLabel title = textLabel("Welcome", 38, true, PRIMARY);
+        JLabel title = textLabel("Welcome, Customer", 32, true, PRIMARY);
         title.setAlignmentX(Component.CENTER_ALIGNMENT);
         JLabel prompt = textLabel(
                 "Order your car accessories at Tow Hitch by 5-21",
-                17, false, MUTED);
+                14, false, new Color(0x78726A));
+        prompt.setFont(new Font("SansSerif", Font.PLAIN, 14).deriveFont(14.5f));
         prompt.setAlignmentX(Component.CENTER_ALIGNMENT);
-        JLabel logo = new JLabel();
+        JLabel logo = new JLabel("", SwingConstants.CENTER);
         if (welcomeLogo != null) {
-            logo.setIcon(TowHitchCore.scaleToFitIcon(welcomeLogo, 210, 150));
-            logo.setPreferredSize(new Dimension(210, 150));
+            BufferedImage croppedLogo = cropTransparentLogoMargins(welcomeLogo);
+            logo.setIcon(TowHitchCore.scaleToFitIcon(
+                    new ImageIcon(croppedLogo), 210, 92));
         }
+        logo.setPreferredSize(new Dimension(210, 120));
+        logo.setMinimumSize(new Dimension(210, 120));
+        logo.setMaximumSize(new Dimension(210, 120));
         logo.setAlignmentX(Component.CENTER_ALIGNMENT);
-        RoundedActionButton begin = primaryButton("Start Order Form", 300, 58);
-        begin.setFont(new Font("SansSerif", Font.BOLD, 18));
+        logo.setVerticalAlignment(SwingConstants.CENTER);
+        RoundedActionButton begin = primaryButton(
+                "Start Order Form", 285, 50);
+        begin.setBackground(new Color(0x181715));
+        begin.setFont(new Font("SansSerif", Font.BOLD, 15));
+        begin.putClientProperty("cornerArc", Integer.valueOf(12));
         begin.setAlignmentX(Component.CENTER_ALIGNMENT);
         begin.addActionListener(event -> showPage("CATALOG"));
 
         content.add(logo);
-        content.add(Box.createVerticalStrut(25));
+        content.add(Box.createVerticalStrut(0));
         content.add(title);
         content.add(Box.createVerticalStrut(8));
         content.add(prompt);
-        content.add(Box.createVerticalStrut(28));
+        content.add(Box.createVerticalGlue());
         content.add(begin);
+        Dimension cardSize = new Dimension(466, 514);
+        content.setPreferredSize(cardSize);
+        content.setMinimumSize(cardSize);
+        content.setMaximumSize(cardSize);
         page.add(content);
         return page;
+    }
+
+    private BufferedImage cropTransparentLogoMargins(ImageIcon icon) {
+        int width = icon.getIconWidth();
+        int height = icon.getIconHeight();
+        BufferedImage source = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = source.createGraphics();
+        graphics.drawImage(icon.getImage(), 0, 0, null);
+        graphics.dispose();
+
+        int left = width;
+        int top = height;
+        int right = -1;
+        int bottom = -1;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if ((source.getRGB(x, y) >>> 24) != 0) {
+                    left = Math.min(left, x);
+                    top = Math.min(top, y);
+                    right = Math.max(right, x);
+                    bottom = Math.max(bottom, y);
+                }
+            }
+        }
+        if (right < left || bottom < top) return source;
+
+        BufferedImage cropped = new BufferedImage(
+                right - left + 1, bottom - top + 1, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D cropGraphics = cropped.createGraphics();
+        cropGraphics.drawImage(source, 0, 0, cropped.getWidth(), cropped.getHeight(),
+                left, top, right + 1, bottom + 1, null);
+        cropGraphics.dispose();
+        return cropped;
     }
 
     private JPanel buildCatalogPage() {
@@ -525,7 +574,7 @@ public class CustomerApp {
         calendarPanel = buildCalendar();
         formContent.add(calendarPanel);
         calendarPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        calendarNaturalHeight = Math.min(205, calendarPanel.getPreferredSize().height);
+        calendarNaturalHeight = Math.min(290, calendarPanel.getPreferredSize().height);
         calendarCurrentHeight = 0;
         calendarPanel.setPreferredSize(new Dimension(470, 0));
         calendarPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 0));
@@ -618,6 +667,60 @@ public class CustomerApp {
         calendarAnimationTimer.start();
     }
 
+    private static final class CalendarDateButton extends JButton {
+        private static final long serialVersionUID = 1L;
+        private final LocalDate date;
+        private final boolean selected;
+        private final boolean today;
+
+        private CalendarDateButton(LocalDate date, boolean selected, boolean enabled) {
+            super("");
+            this.date = date;
+            this.selected = selected;
+            today = date.equals(LocalDate.now());
+            setEnabled(enabled);
+            setFont(new Font("SansSerif", selected ? Font.BOLD : Font.PLAIN, 12));
+            setPreferredSize(new Dimension(34, 28));
+            setMinimumSize(new Dimension(28, 26));
+            setOpaque(false);
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setToolTipText(date.toString());
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+            int width = getWidth() - 1;
+            int height = getHeight() - 1;
+            if (selected) {
+                g.setColor(PRIMARY);
+                g.fillRoundRect(0, 0, width, height, 10, 10);
+            } else if (isEnabled() && getModel().isRollover()) {
+                g.setColor(new Color(0xEFECE6));
+                g.fillRoundRect(0, 0, width, height, 10, 10);
+            }
+            if (today && !selected) {
+                g.setColor(PRIMARY);
+                g.setStroke(new java.awt.BasicStroke(1.5f));
+                g.drawRoundRect(1, 1, Math.max(0, width - 2),
+                        Math.max(0, height - 2), 10, 10);
+            }
+            g.setFont(getFont());
+            g.setColor(!isEnabled() ? new Color(0xC4BEB4)
+                    : selected ? Color.WHITE : PRIMARY);
+            java.awt.FontMetrics metrics = g.getFontMetrics();
+            String label = Integer.toString(date.getDayOfMonth());
+            int x = (getWidth() - metrics.stringWidth(label)) / 2;
+            int y = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
+            g.drawString(label, x, y);
+            g.dispose();
+        }
+    }
+
     private static final class CalendarGlyphIcon implements Icon {
         @Override
         public int getIconWidth() {
@@ -651,8 +754,13 @@ public class CustomerApp {
     }
 
     private JPanel buildCalendar() {
-        JPanel calendar = new JPanel(new BorderLayout(0, 7));
+        JPanel calendar = roundedPanel(Color.WHITE, 14);
+        calendar.setLayout(new BorderLayout(0, 7));
         calendar.setOpaque(false);
+        calendar.setBackground(Color.WHITE);
+        calendar.setBorder(BorderFactory.createCompoundBorder(
+                new TowHitchCore.RoundedBorder(new Color(0xE2DCD0), 14),
+                BorderFactory.createEmptyBorder(16, 16, 16, 16)));
         JPanel monthBar = new JPanel(new FlowLayout(FlowLayout.CENTER, 7, 0));
         monthBar.setOpaque(false);
         JButton previous = miniButton("\u2039", PRIMARY, 32, 28);
@@ -705,8 +813,8 @@ public class CustomerApp {
 
         JPanel weekdays = new JPanel(new GridLayout(1, 7, 3, 3));
         weekdays.setOpaque(false);
-        for (String day : new String[] {"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"}) {
-            JLabel label = textLabel(day, 10, true, MUTED);
+        for (String day : new String[] {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}) {
+            JLabel label = textLabel(day, 11, true, new Color(0x8C857B));
             label.setHorizontalAlignment(SwingConstants.CENTER);
             weekdays.add(label);
         }
@@ -717,7 +825,7 @@ public class CustomerApp {
         calendarGrid.setOpaque(false);
         daysHost.add(calendarGrid, BorderLayout.CENTER);
         calendar.add(daysHost, BorderLayout.CENTER);
-        calendar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 205));
+        calendar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 290));
         refreshCalendar();
         return calendar;
     }
@@ -740,10 +848,8 @@ public class CustomerApp {
         LocalDate today = LocalDate.now();
         for (int day = 1; day <= calendarMonth.lengthOfMonth(); day++) {
             LocalDate date = calendarMonth.atDay(day);
-            JButton dateButton = miniButton(Integer.toString(day),
-                    date.equals(selectedPickupDate) ? Color.WHITE : PRIMARY, 34, 28);
-            dateButton.setBackground(date.equals(selectedPickupDate) ? PRIMARY : CARD);
-            dateButton.setEnabled(!date.isBefore(today));
+            JButton dateButton = new CalendarDateButton(
+                    date, date.equals(selectedPickupDate), !date.isBefore(today));
             dateButton.addActionListener(event -> {
                 selectedPickupDate = date;
                 pickupField.setText(DATE_FORMAT.format(date));
@@ -853,10 +959,10 @@ public class CustomerApp {
 
     private JPanel productCard(TowHitchCore.InventoryItem item) {
         TowHitchCore.RoundedPanel card = roundedPanel(CARD, 16);
-        card.setLayout(new BorderLayout(0, 10));
+        card.setLayout(new BorderLayout(0, 5));
         card.setBorder(BorderFactory.createCompoundBorder(
                 new TowHitchCore.RoundedBorder(BORDER, 16),
-                BorderFactory.createEmptyBorder(12, 12, 12, 12)));
+                BorderFactory.createEmptyBorder(12, 12, 14, 12)));
         card.add(photoFrame(item.itemName, 110), BorderLayout.NORTH);
         JPanel details = new JPanel();
         details.setOpaque(false);
@@ -864,47 +970,57 @@ public class CustomerApp {
         JLabel name = textLabel(item.itemName, 15, true, PRIMARY);
         name.setToolTipText(item.itemName);
         details.add(name);
-        details.add(Box.createVerticalStrut(3));
-        JLabel description = textLabel(
-                "<html><div style='width:240px'>" + productDescription(item.itemName)
-                        .replace("&", "&amp;")
-                        + "</div></html>",
-                12, false, new Color(110, 105, 97));
-        description.setPreferredSize(new Dimension(240, 38));
-        description.setMinimumSize(new Dimension(0, 38));
-        description.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
-        description.setToolTipText(productDescription(item.itemName));
+        String fullDescription = productDescription(item.itemName);
+        Font descriptionFont = new Font("SansSerif", Font.PLAIN, 12);
+        JLabel description = new JLabel(fullDescription);
+        description.setFont(descriptionFont);
+        description.setForeground(new Color(110, 105, 97));
+        description.setToolTipText(fullDescription);
+        description.setMinimumSize(new Dimension(0, 22));
+        description.setPreferredSize(new Dimension(226, 22));
+        description.setMaximumSize(new Dimension(Integer.MAX_VALUE, 22));
         description.setAlignmentX(Component.LEFT_ALIGNMENT);
-        details.add(description);
         details.add(Box.createVerticalStrut(3));
-        details.add(textLabel(price(item.unitPrice), 14, true, PRIMARY));
-        details.add(Box.createVerticalStrut(10));
+        details.add(description);
+        details.setAlignmentX(Component.LEFT_ALIGNMENT);
+        card.add(details, BorderLayout.CENTER);
 
         String key = item.itemName.toLowerCase(Locale.ROOT);
         CartLine line = cart.get(key);
+        JPanel footer = new JPanel(new BorderLayout(0, 8));
+        footer.setOpaque(false);
+        footer.add(textLabel(price(item.unitPrice), 14, true, PRIMARY), BorderLayout.NORTH);
         if (line == null) {
             RoundedActionButton add =
-                    primaryButton("+ Add to Order", 250, 36);
-            add.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+                    primaryButton("+ Add to Order", 250, 38);
+            add.setMinimumSize(new Dimension(0, 38));
+            add.setPreferredSize(new Dimension(250, 38));
+            add.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
             add.setAlignmentX(Component.LEFT_ALIGNMENT);
             add.addActionListener(event -> addToOrder(item));
-            details.add(add);
+            footer.add(add, BorderLayout.SOUTH);
         } else {
-            JPanel stepper = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
+            JPanel stepper = new JPanel(new FlowLayout(FlowLayout.CENTER, 7, 0));
             stepper.setOpaque(false);
-            stepper.add(miniButton("\u2212", PRIMARY, 34, 30,
+            stepper.add(miniButton("\u2212", PRIMARY, 34, 34,
                     event -> changeQuantity(key, -1)));
             JLabel count = textLabel(Integer.toString(line.quantity), 13, true, PRIMARY);
             count.setHorizontalAlignment(SwingConstants.CENTER);
-            count.setPreferredSize(new Dimension(25, 30));
+            count.setPreferredSize(new Dimension(25, 34));
+            count.setMinimumSize(new Dimension(25, 34));
+            count.setMaximumSize(new Dimension(25, 34));
             stepper.add(count);
-            stepper.add(miniButton("+", PRIMARY, 34, 30,
+            stepper.add(miniButton("+", PRIMARY, 34, 34,
                     event -> changeQuantity(key, 1)));
-            stepper.setAlignmentX(Component.LEFT_ALIGNMENT);
-            details.add(stepper);
+            stepper.setMinimumSize(new Dimension(0, 38));
+            stepper.setPreferredSize(new Dimension(250, 38));
+            stepper.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+            footer.add(stepper, BorderLayout.SOUTH);
         }
-        card.add(details, BorderLayout.CENTER);
-        card.setPreferredSize(new Dimension(250, 270));
+        card.add(footer, BorderLayout.SOUTH);
+        card.setPreferredSize(new Dimension(250, 267));
+        card.setMinimumSize(new Dimension(0, 267));
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 267));
         return card;
     }
 
@@ -1372,8 +1488,16 @@ public class CustomerApp {
         JLabel brand = textLabel("TOW HITCH BY 5-21", 11, true, MUTED);
         brand.setAlignmentX(Component.CENTER_ALIGNMENT);
         slip.add(brand);
+        JLabel address = textLabel(
+                "12, 170 Sampaguita, Deparo 2, Caloocan, 1420 Metro Manila",
+                12, false, MUTED);
+        address.setAlignmentX(Component.CENTER_ALIGNMENT);
+        slip.add(address);
+        JLabel shopContact = textLabel("Contact: 0905 702 9806", 12, false, MUTED);
+        shopContact.setAlignmentX(Component.CENTER_ALIGNMENT);
+        slip.add(shopContact);
         slip.add(Box.createVerticalStrut(12));
-        JLabel number = textLabel("Order #" + orderCode, 30, true, PRIMARY);
+        JLabel number = textLabel("Order #" + orderCode, 34, true, PRIMARY);
         number.setAlignmentX(Component.CENTER_ALIGNMENT);
         slip.add(number);
         slip.add(Box.createVerticalStrut(5));
@@ -1387,8 +1511,10 @@ public class CustomerApp {
         details.setOpaque(false);
         addReceiptDetail(details, "Customer Name", customerName);
         addReceiptDetail(details, "Contact Number", contactNumber);
+        addReceiptDetail(details, "Date Ordered", LocalDateTime.now().format(
+                DateTimeFormatter.ofPattern("yyyy-MM-dd \u2022 hh:mm a", Locale.ENGLISH)));
         addReceiptDetail(details, "Preferred Pickup Date", pickupDate);
-        addReceiptDetail(details, "Order Type", "Walk-In");
+        addReceiptDetail(details, "Payment Method", "Cash (Pay on Pickup)");
         slip.add(details);
         slip.add(Box.createVerticalStrut(18));
 
@@ -1417,13 +1543,20 @@ public class CustomerApp {
                 BorderFactory.createMatteBorder(1, 0, 0, 0, BORDER),
                 BorderFactory.createEmptyBorder(12, 0, 8, 0)));
         totalRow.add(textLabel("Total Amount", 14, true, PRIMARY), BorderLayout.WEST);
-        totalRow.add(textLabel(price(total), 17, true, TOTAL_ACCENT), BorderLayout.EAST);
+        totalRow.add(textLabel(price(total), 18, true, new Color(22, 163, 74)),
+                BorderLayout.EAST);
         slip.add(totalRow);
         if (!historyWarning.isEmpty()) {
             JLabel warning = textLabel(historyWarning, 10, false, DANGER);
             warning.setAlignmentX(Component.CENTER_ALIGNMENT);
             slip.add(warning);
         }
+        JLabel pickupNote = textLabel(
+                "Please present this order slip upon pickup. Valid for order reference only.",
+                10, false, MUTED);
+        pickupNote.setAlignmentX(Component.CENTER_ALIGNMENT);
+        slip.add(Box.createVerticalStrut(5));
+        slip.add(pickupNote);
         receiptCountdown = textLabel(
                 "Returning to Welcome Screen in 60 seconds...", 11, false, MUTED);
         receiptCountdown.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -1784,9 +1917,11 @@ public class CustomerApp {
                 fill = fill.brighter();
             }
             g.setColor(fill);
-            g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 20, 20);
+            Object arcValue = getClientProperty("cornerArc");
+            int arc = arcValue instanceof Integer ? (Integer) arcValue : 20;
+            g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
             g.setColor(BORDER);
-            g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 20, 20);
+            g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
             g.dispose();
             setForeground(isEnabled() ? normalForeground : MUTED);
             super.paintComponent(graphics);
@@ -1802,24 +1937,14 @@ public class CustomerApp {
             setForeground(PRIMARY);
             setBackground(CANVAS);
             setOpaque(false);
-            setBorder(BorderFactory.createEmptyBorder(3, 9, 3, 4));
-            setRenderer(new DefaultListCellRenderer() {
-                private static final long serialVersionUID = 1L;
-
-                @Override
-                public Component getListCellRendererComponent(JList<?> list, Object value,
-                        int index, boolean isSelected, boolean cellHasFocus) {
-                    JLabel label = (JLabel) super.getListCellRendererComponent(
-                            list, value, index, isSelected, false);
-                    label.setFont(new Font("SansSerif", Font.BOLD, 11));
-                    label.setForeground(PRIMARY);
-                    label.setBackground(isSelected ? PHOTO : CARD);
-                    label.setOpaque(index >= 0);
-                    label.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
-                    return label;
-                }
-            });
+            setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 6));
+            setRenderer(new WarmComboRenderer());
             setUI(new BasicComboBoxUI() {
+                @Override
+                public void paintCurrentValueBackground(Graphics graphics,
+                        java.awt.Rectangle bounds, boolean hasFocus) {
+                }
+
                 @Override
                 protected JButton createArrowButton() {
                     ChevronButton arrow = new ChevronButton();
@@ -1831,19 +1956,22 @@ public class CustomerApp {
 
                 @Override
                 protected BasicComboPopup createPopup() {
+                    final boolean dark = UIManager.getBoolean("TowHitch.darkMode");
+                    final Color card = dark ? new Color(0x211F1C) : CARD;
+                    final Color border = dark ? new Color(0x38342F) : new Color(0xDDD7CC);
                     return new BasicComboPopup(comboBox) {
                         private static final long serialVersionUID = 1L;
 
                         @Override
                         protected void configurePopup() {
                             super.configurePopup();
-                            setBackground(CARD);
                             setOpaque(false);
-                            setBorder(BorderFactory.createCompoundBorder(
-                                    new TowHitchCore.RoundedBorder(BORDER, 10),
-                                    BorderFactory.createEmptyBorder(3, 3, 3, 3)));
+                            setBackground(card);
+                            setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
                             scroller.setOpaque(false);
+                            scroller.setBorder(BorderFactory.createEmptyBorder());
                             scroller.getViewport().setOpaque(false);
+                            scroller.getViewport().setBackground(card);
                             JScrollBar scrollBar = scroller.getVerticalScrollBar();
                             scrollBar.setUI(new WarmPopupScrollBarUI());
                             scrollBar.setPreferredSize(new Dimension(6, 0));
@@ -1852,11 +1980,34 @@ public class CustomerApp {
                         @Override
                         protected void configureList() {
                             super.configureList();
-                            list.setBackground(CARD);
-                            list.setForeground(PRIMARY);
-                            list.setSelectionBackground(PHOTO);
-                            list.setSelectionForeground(PRIMARY);
+                            list.setOpaque(false);
+                            list.setBackground(card);
+                            list.setForeground(dark ? new Color(0xF4F0E8) : PRIMARY);
+                            list.setSelectionBackground(dark
+                                    ? new Color(0x34302B) : new Color(0xF4F0E8));
+                            list.setSelectionForeground(dark
+                                    ? new Color(0xF4F0E8) : PRIMARY);
+                            list.setFixedCellHeight(34);
                             list.setBorder(BorderFactory.createEmptyBorder());
+                        }
+
+                        @Override
+                        protected void paintComponent(Graphics graphics) {
+                            Graphics2D g = (Graphics2D) graphics.create();
+                            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                                    RenderingHints.VALUE_ANTIALIAS_ON);
+                            g.setColor(card);
+                            g.fillRoundRect(0, 0, getWidth() - 1,
+                                    getHeight() - 1, 12, 12);
+                            g.setColor(border);
+                            g.drawRoundRect(0, 0, getWidth() - 1,
+                                    getHeight() - 1, 12, 12);
+                            g.dispose();
+                        }
+
+                        @Override
+                        public void show(Component invoker, int x, int y) {
+                            super.show(invoker, x, y + 4);
                         }
                     };
                 }
@@ -1869,15 +2020,50 @@ public class CustomerApp {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g.setColor(CANVAS);
-            g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 20, 20);
+            g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
             g.dispose();
             super.paintComponent(graphics);
             Graphics2D outline = (Graphics2D) graphics.create();
             outline.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             outline.setColor(new Color(0xDDD7CC));
-            outline.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 20, 20);
+            outline.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
             outline.dispose();
+        }
+    }
+
+    private static final class WarmComboRenderer extends DefaultListCellRenderer {
+        private static final long serialVersionUID = 1L;
+        private boolean popupCell;
+        private Color cellBackground = CARD;
+
+        @Override
+        public Component getListCellRendererComponent(JList<?> list, Object value,
+                int index, boolean selected, boolean focus) {
+            super.getListCellRendererComponent(list, value, index, selected, false);
+            boolean dark = UIManager.getBoolean("TowHitch.darkMode");
+            popupCell = index >= 0;
+            cellBackground = selected ? dark ? new Color(0x34302B)
+                    : new Color(0xF4F0E8) : dark ? new Color(0x211F1C) : CARD;
+            setFont(new Font("SansSerif", Font.BOLD, 11));
+            setForeground(dark ? new Color(0xF4F0E8) : PRIMARY);
+            setOpaque(false);
+            setBorder(BorderFactory.createEmptyBorder(8, 14, 8, 14));
+            return this;
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            if (popupCell) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(cellBackground);
+                g.fillRoundRect(4, 1, getWidth() - 8,
+                        getHeight() - 2, 8, 8);
+                g.dispose();
+            }
+            super.paintComponent(graphics);
         }
     }
 

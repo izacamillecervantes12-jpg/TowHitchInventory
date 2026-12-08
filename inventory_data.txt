@@ -1,33 +1,33 @@
 # Tow Hitch by 5-21 inventory data. Do not edit while the program is running.
-R	Mild steel plates	220	5	0.00
-R	Square steel tubing	203	5	0.00
-R	Steel flat bars	247	5	0.00
-R	Steel rods	99	5	0.00
-R	Bolts	102	5	0.00
-R	Nuts	92	5	0.00
-R	Washers	92	5	0.00
-R	Welding rods	148	5	0.00
-R	Metal primer	98	5	0.00
-R	Paint	98	5	0.00
+R	Mild steel plates	5	5	0.00
+R	Square steel tubing	10	5	0.00
+R	Steel flat bars	23	5	0.00
+R	Steel rods	30	5	0.00
+R	Bolts	87	5	0.00
+R	Nuts	77	5	0.00
+R	Washers	3	5	0.00
+R	Welding rods	43	5	0.00
+R	Metal primer	95	5	0.00
+R	Paint	95	5	0.00
 R	Round steel tubing	79	5	0.00
 R	Rubber straps	98	5	0.00
-R	Steel plates	50	5	0.00
+R	Steel plates	44	5	0.00
 R	Trailer axle	40	5	0.00
 R	Wheels and tires	20	5	0.00
 R	Trailer hitch coupler	40	5	0.00
 R	Safety chains	50	5	0.00
 R	Electrical wires	70	5	0.00
 R	Trailer signal lights	50	5	0.00
-R	Wheel chock	80	5	0.00
-R	Tie-down rings	100	5	0.00
-R	Steel bars	80	5	0.00
-R	Steel hitch ball	90	5	0.00
-R	Steel mounting plate	80	5	0.00
-R	Expanded metal mesh	99	5	0.00
+R	Wheel chock	78	5	0.00
+R	Tie-down rings	92	5	0.00
+R	Steel bars	79	5	0.00
+R	Steel hitch ball	89	5	0.00
+R	Steel mounting plate	79	5	0.00
+R	Expanded metal mesh	14	5	0.00
 F	Hitch Accessories	0	3	2000.00
 F	Cargo Basket	0	3	15000.00
 F	Bike Rack	0	3	10000.00
 F	Trailer	0	3	25000.00
-F	Motor Rack Carrier	0	3	15000.00
+F	Motor Rack Carrier	1	3	15000.00
 F	Clamp	0	3	1000.00
 F	Hitch Ball Assembly	0	3	4000.00
